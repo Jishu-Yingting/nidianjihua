@@ -1,0 +1,744 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>霓典计划 · 网页版</title>
+    <style>
+        :root {
+            --bg: #f5f7fb;
+            --card: #ffffff;
+            --primary: #5c6bc0;
+            --gold: #f9a825;
+            --danger: #e53935;
+            --text: #2c3e50;
+            --text-light: #7f8c8d;
+            --border: #e0e0e0;
+            --shadow: 0 2px 12px rgba(0,0,0,0.06);
+            --radius: 14px;
+        }
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body { font-family: 'Inter', system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--text); line-height: 1.6; }
+        .app { max-width: 860px; margin: 0 auto; padding: 18px 16px 40px; }
+        header { background: var(--card); border-radius: var(--radius); padding: 18px 24px; margin-bottom: 18px; box-shadow: var(--shadow); display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; }
+        h1 { font-size: 1.7rem; font-weight: 700; color: var(--primary); letter-spacing: -0.5px; }
+        .player-info { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+        .badge { background: #e8eaf6; padding: 6px 14px; border-radius: 20px; font-size: 0.9rem; font-weight: 500; }
+        .badge.gold { background: #fff8e1; color: #f57f17; }
+        .badge.xp { background: #e8f5e9; color: #2e7d32; }
+        .badge.warn { background: #ffebee; color: #c62828; }
+        .card { background: var(--card); border-radius: var(--radius); padding: 20px 22px; margin-bottom: 16px; box-shadow: var(--shadow); }
+        .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(135px, 1fr)); gap: 12px; }
+        button, .btn { background: var(--primary); color: white; border: none; padding: 10px 18px; border-radius: 8px; cursor: pointer; font-size: 0.9rem; font-weight: 500; transition: 0.2s; }
+        button:hover { opacity: 0.92; transform: translateY(-1px); }
+        button.secondary { background: #e0e0e0; color: #2c3e50; }
+        button.danger { background: var(--danger); }
+        button:disabled { opacity: 0.5; pointer-events: none; }
+        input, select { padding: 10px 14px; border: 1px solid var(--border); border-radius: 8px; font-size: 0.95rem; width: 100%; margin: 6px 0; }
+        .flex { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+        .mt-2 { margin-top: 12px; }
+        .text-sm { font-size: 0.85rem; color: var(--text-light); }
+        .hidden { display: none !important; }
+        .task-btn { padding: 14px 8px; border-radius: 12px; background: #f0f2f5; text-align: center; cursor: pointer; border: 2px solid transparent; transition: 0.2s; font-weight: 500; }
+        .task-btn:hover { border-color: var(--primary); background: #fff; }
+        .owned-item { border-left: 4px solid var(--gold); padding-left: 14px; margin: 12px 0; }
+        nav { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 18px; }
+        nav button { background: var(--card); color: var(--text); box-shadow: var(--shadow); border-radius: 8px; }
+        nav button.active { background: var(--primary); color: white; }
+        .msg { background: #e8f5e9; padding: 10px 14px; border-radius: 8px; margin: 8px 0; }
+        .err { background: #ffebee; color: #c62828; }
+        @media (max-width: 500px) {
+            .grid { grid-template-columns: repeat(2, 1fr); }
+            header { flex-direction: column; align-items: flex-start; }
+        }
+    </style>
+</head>
+<body>
+<div class="app" id="app">
+    <header>
+        <h1>🌆 霓典计划</h1>
+        <div id="playerBar" class="player-info"></div>
+    </header>
+    <div id="loginPanel"></div>
+    <div id="mainPanel" class="hidden"></div>
+</div>
+<script>
+// ==================== 角色与玩家类 ====================
+const NPC_TEMPLATES = {
+    "欢欢": { rarity:"传说", base_price:12000, base_bonus:0.75, desc:"全能核心，经验翻倍，与花花组合质变", char_type:"all", buyable:true },
+    "雯璪玥宫": { rarity:"传说", base_price:0, base_bonus:5.0, desc:"知识主宰，突破极限", char_type:"知识", buyable:false },
+    "花花": { rarity:"史诗", base_price:0, base_bonus:1.0, desc:"知识运动双修", char_type:"知识,运动", buyable:false },
+    "风夜萝娜": { rarity:"史诗", base_price:1350, base_bonus:2.0, desc:"社交创作天后", char_type:"社交,创作", buyable:true },
+    "婕婕": { rarity:"史诗", base_price:1250, base_bonus:1.2, desc:"生活创作大师", char_type:"生活,创作", buyable:true },
+    "殳叶": { rarity:"史诗", base_price:0, base_bonus:1.5, desc:"运动专精", char_type:"运动", buyable:false },
+    "雘霞": { rarity:"罕见", base_price:550, base_bonus:0.8, desc:"创作连击", char_type:"创作", buyable:true },
+    "语语将": { rarity:"罕见", base_price:500, base_bonus:0.5, desc:"知识连击", char_type:"知识", buyable:true },
+    "靖靖": { rarity:"罕见", base_price:0, base_bonus:0.5, desc:"生活连击", char_type:"生活", buyable:false },
+    "浜浜": { rarity:"罕见", base_price:450, base_bonus:0.35, desc:"运动连击", char_type:"运动", buyable:true },
+    "查查": { rarity:"稀有", base_price:200, base_bonus:0.25, desc:"知识辅助", char_type:"知识", buyable:true },
+    "娜娜": { rarity:"稀有", base_price:200, base_bonus:0.75, desc:"放松达人", char_type:"放松", buyable:true },
+    "笙笙": { rarity:"稀有", base_price:200, base_bonus:0.15, desc:"生活创作新手", char_type:"生活,创作", buyable:true },
+    "壮壮": { rarity:"稀有", base_price:0, base_bonus:0.25, desc:"社交放松新手", char_type:"社交,放松", buyable:false },
+    "圆圆": { rarity:"普通", base_price:80, base_bonus:0.1, desc:"知识启蒙", char_type:"知识", buyable:true }
+};
+const OBTAIN_METHODS = {
+    "欢欢": "直购15000金 / 条件10000金(30天六项全勤)",
+    "雯璪玥宫": "等级≥45 + 4级花花/语语将/查查/圆圆",
+    "花花": "累计完成150次知识任务",
+    "风夜萝娜": "商店1350金",
+    "婕婕": "商店1250金",
+    "殳叶": "等级达到30级自动获得",
+    "雘霞": "商店550金",
+    "语语将": "商店500金",
+    "靖靖": "历史最高连续30天完成生活任务",
+    "浜浜": "商店450金",
+    "查查": "商店200金",
+    "娜娜": "商店200金",
+    "笙笙": "商店200金",
+    "壮壮": "等级达到15级自动获得",
+    "圆圆": "商店80金"
+};
+const SHOP_NPCS = Object.keys(NPC_TEMPLATES).filter(n=>NPC_TEMPLATES[n].buyable && NPC_TEMPLATES[n].base_price>0);
+
+class Character {
+    constructor(name, rarity, base_price, base_bonus, desc, char_type, id=null) {
+        this.id = id || crypto.randomUUID();
+        this.name = name; this.rarity = rarity; this.base_price = base_price;
+        this.original_price = NPC_TEMPLATES[name]?.base_price || base_price;
+        this.base_bonus = base_bonus; this.desc = desc; this.char_type = char_type;
+        this.level = 1; this.owner = null;
+    }
+    getCurrentBonus() {
+        const mult = (this.rarity==="传说"||this.rarity==="史诗") ? 3 : 5;
+        return this.base_bonus * mult;
+    }
+    getUpgradeCost(maxLevel=5) {
+        if(this.level >= maxLevel) return null;
+        if(NPC_TEMPLATES[this.name] && NPC_TEMPLATES[this.name].base_price===0) {
+            const fixed = { "雯璪玥宫":[1800,2400,3600,4800], "花花":[300,400,600,800], "殳叶":[300,400,600,800], "靖靖":[75,100,150,200], "壮壮":[33.75,45,67.5,90] };
+            return fixed[this.name]?.[this.level-1] || null;
+        } else {
+            return Math.floor(this.original_price * [0.15,0.20,0.30,0.40][this.level-1]) || null;
+        }
+    }
+}
+
+class Player {
+    constructor(name, gameMode="normal") {
+        this.name = name; this.isHuman = true; this.gameMode = gameMode;
+        this.gold = 100; this.exp = 0; this.level = 1;
+        this.ownedChars = []; this.equippedChars = [];
+        this.todayTasksDone = 0; this.totalTasksDone = 0; this.todayEarned = 0;
+        this.lifeStreak = 0; this.bestLifeStreak = 0; this.questStreak = 0; this.bestQuestStreak = 0;
+        this.absentStreak = 0; this.bestAbsentStreak = 0; this.lastPenalty = 0;
+        this.taskStreaks = {生活:0,知识:0,创作:0,运动:0};
+        this.knowledgeCompleted = 0; this.hasJingjing = false;
+        this.friends = []; this.pendingRequests = []; this.investedPlayers = []; this.investors = [];
+        this.lastSettleDate = new Date().toISOString().slice(0,10);
+        this.lastLotteryDate = ""; this.inventory = {"风夜萝娜碎片":0};
+        this.tempChars = []; this.dailyRecords = {};
+        this.todayTaskTypes = new Set(); this.todayTypeCounts = {};
+        this.leaveRequests = []; this.approvedLeaves = new Set();
+        this.monthlyTaskCounts = {}; this.lastMonthlySettle = new Date().toISOString().slice(0,7);
+        this.waiveMonthlyPenaltyUntil = "2000-01"; this.pureCertificateEarned = false;
+        this.dailySummaryMailbox = []; this.todayShareReceived = 0; this.lastShareResetDate = new Date().toISOString().slice(0,10);
+    }
+    getDailyShareLimit() {
+        if(this.gameMode==="pure") return 0;
+        if(this.level<=9) return 100; if(this.level<=19) return 150;
+        if(this.level<=29) return 200; if(this.level<=39) return 300; return 500;
+    }
+    hasCharacter(name) { return this.ownedChars.some(c=>c.name===name); }
+    getMaxCharLevel() {
+        if(this.gameMode==="pure") return 0;
+        let base = this.hasCharacter("雯璪玥宫") ? 5 : 4;
+        return (this.level<20 && base>=4) ? 3 : base;
+    }
+    getDailyTaskLimit() {
+        if(this.gameMode==="pure") return 6;
+        let limit = 6;
+        for(let c of this.equippedChars) if(c.name==="欢欢") {
+            if(c.level>=5) limit+=3; else if(c.level>=4) limit+=2; break;
+        }
+        return limit;
+    }
+    getMaxEquip() {
+        if(this.gameMode==="pure") return 0;
+        let max = 3;
+        for(let c of this.equippedChars) if(c.name==="雯璪玥宫") {
+            if(c.level>=5) max+=4; else if(c.level>=4) max+=2; break;
+        }
+        return max;
+    }
+    hasHuanhuanHigh() { return this.ownedChars.some(c=>c.name==="欢欢" && c.level>=4); }
+    getTypeLimit() { return this.gameMode==="pure"?1:(this.hasHuanhuanHigh()?2:1); }
+    getTaskBonus(taskType) {
+        if(this.gameMode==="pure") return 0;
+        let bonus = 0;
+        for(let c of this.equippedChars) {
+            if(c.char_type === 'all') { bonus += c.getCurrentBonus(); continue; }
+            const types = c.char_type.split(',');
+            if(types.includes(taskType)) bonus += c.getCurrentBonus();
+        }
+        // 光环效果
+        for(let c of this.equippedChars) {
+            if(c.level<4) continue;
+            if(c.name==="花花" && taskType==='知识') bonus *= (c.level>=5?2.5:1.5);
+            else if(c.name==="殳叶" && taskType==='运动') bonus *= (c.level>=5?2.5:1.5);
+            else if(c.name==="婕婕" && taskType==='生活') bonus *= (c.level>=5?2.5:1.5);
+            else if(c.name==="风夜萝娜" && taskType==='创作') bonus *= (c.level>=5?2.5:1.5);
+        }
+        // 欢欢+花花组合
+        if(this.equippedChars.some(c=>c.name==="欢欢") && this.equippedChars.some(c=>c.name==="花花")) bonus *= 2;
+        return bonus;
+    }
+    completeTask(taskType, baseReward) {
+        const today = new Date().toISOString().slice(0,10);
+        if(this.approvedLeaves.has(today)) return {ok:false, msg:"📴 今日请假中，无法执行任务。"};
+        if(this.todayTasksDone >= this.getDailyTaskLimit()) return {ok:false, msg:"今日总次数已满"};
+        if((this.todayTypeCounts[taskType]||0) >= this.getTypeLimit()) return {ok:false, msg:`今日${taskType}已达上限`};
+        if(!this.dailyRecords[today]) this.dailyRecords[today] = {tasksDone:0, earned:0, taskTypes:new Set(), typeCounts:{}};
+        const rec = this.dailyRecords[today];
+        rec.tasksDone++; this.todayTasksDone = rec.tasksDone;
+        this.todayTypeCounts[taskType] = (this.todayTypeCounts[taskType]||0)+1;
+        rec.typeCounts = {...this.todayTypeCounts};
+        if(taskType==='生活') this.todayDidLife = true;
+        let earned = baseReward, expGain = 5;
+        if(this.gameMode==="pure") {
+            this.gold += earned; this.exp += expGain; this.totalTasksDone++;
+            if(taskType==='知识') this.knowledgeCompleted++;
+            while(this.exp >= this.level*20) { this.exp -= this.level*20; this.level++; }
+            if(this.level>=50 && !this.pureCertificateEarned) { this.pureCertificateEarned=true; this.dailySummaryMailbox.push("🏆 纯真证书「细水长流」"); }
+        } else {
+            const bonusRate = this.getTaskBonus(taskType);
+            const bonusGold = Math.floor(baseReward * bonusRate);
+            earned = baseReward + bonusGold;
+            this.gold += earned;
+            const isEquippedHuanhuan = this.equippedChars.some(c=>c.name==="欢欢");
+            this.exp += isEquippedHuanhuan ? 10 : 5;
+            this.totalTasksDone++;
+            if(taskType==='知识') this.knowledgeCompleted++;
+            while(this.exp >= this.level*20) { this.exp -= this.level*20; this.level++; }
+            // 连击更新
+            if(!this.todayTaskTypes.has(taskType) && this.taskStreaks[taskType]!==undefined) {
+                this.taskStreaks[taskType]++;
+                let streakReward = 0;
+                for(let c of this.equippedChars) if(c.level===5) {
+                    if(c.name==="雘霞"&&taskType==='创作') streakReward += Math.min(this.taskStreaks[taskType],30);
+                    else if(c.name==="语语将"&&taskType==='知识') streakReward += Math.min(this.taskStreaks[taskType],30);
+                    else if(c.name==="靖靖"&&taskType==='生活') streakReward += Math.min(this.taskStreaks[taskType],30);
+                    else if(c.name==="浜浜"&&taskType==='运动') streakReward += Math.min(this.taskStreaks[taskType],30);
+                }
+                if(streakReward>0) this.gold += streakReward;
+            }
+        }
+        this.todayTaskTypes.add(taskType); rec.taskTypes.add(taskType);
+        rec.earned += earned; this.todayEarned = rec.earned;
+        return {ok:true, earned, msg:`✅ ${taskType} +${earned}💰`};
+    }
+}
+
+// ==================== 游戏核心 ====================
+class Game {
+    constructor() { this.players=[]; this.characters=[]; this.currentPlayer=null; }
+    getPlayer(name) { return this.players.find(p=>p.name===name); }
+    createPlayer(name,mode) {
+        if(this.getPlayer(name)) return null;
+        const p = new Player(name,mode); this.players.push(p); this.save(); return p;
+    }
+    autoSettle(player) {
+        const today = new Date().toISOString().slice(0,10);
+        if(player.lastSettleDate >= today) return;
+        let cur = new Date(player.lastSettleDate);
+        while(cur.toISOString().slice(0,10) < today) {
+            this.settleDay(player, cur); cur.setDate(cur.getDate()+1);
+        }
+        player.lastSettleDate = today;
+        player.todayShareReceived = 0; player.lastShareResetDate = today;
+        player.todayTasksDone = 0; player.todayEarned = 0;
+        player.todayTaskTypes.clear(); player.todayTypeCounts = {};
+        // 检查体验卡过期
+        if(player.gameMode==="normal") {
+            player.tempChars = player.tempChars.filter(t=>{
+                if(t.expireDate <= today) {
+                    this.removeTempChar(player, t.charId); return false;
+                }
+                return true;
+            });
+        }
+        this.checkUnlocks(player); this.save();
+    }
+    settleDay(player, dateObj) {
+        const dayStr = dateObj.toISOString().slice(0,10);
+        if(player.approvedLeaves.has(dayStr)) return;
+        const rec = player.dailyRecords[dayStr] || {tasksDone:0, earned:0, taskTypes:new Set(), typeCounts:{}};
+        if(rec.tasksDone===0) {
+            player.absentStreak++;
+            if(player.gameMode==="normal" && player.absentStreak<=30 && player.absentStreak>=3) {
+                player.lastPenalty = Math.min(20*Math.pow(2,player.absentStreak-3), player.gold);
+                player.gold -= player.lastPenalty;
+            }
+        } else {
+            player.absentStreak = 0; player.lastPenalty = 0;
+        }
+        if(player.gameMode==="normal") {
+            const monthStr = dateObj.toISOString().slice(0,7);
+            if(!player.monthlyTaskCounts[monthStr]) player.monthlyTaskCounts[monthStr] = {};
+            const mc = player.monthlyTaskCounts[monthStr];
+            for(let t in rec.typeCounts) mc[t] = (mc[t]||0)+rec.typeCounts[t];
+            // 连击更新
+            if(rec.taskTypes.has('生活')) { player.lifeStreak++; if(player.lifeStreak>player.bestLifeStreak) player.bestLifeStreak=player.lifeStreak; }
+            else player.lifeStreak=0;
+            if(rec.taskTypes.size===6) { player.questStreak++; if(player.questStreak>player.bestQuestStreak) player.bestQuestStreak=player.questStreak; }
+            else player.questStreak=0;
+            for(let t of ['生活','知识','创作','运动']) if(!rec.taskTypes.has(t)) player.taskStreaks[t]=0;
+            // 分红
+            if(rec.earned>0 && player.investors.length) {
+                const dividend = Math.floor(rec.earned*0.05);
+                if(dividend>0) {
+                    const each = Math.max(1, Math.floor(dividend/player.investors.length));
+                    for(let inv of player.investors) {
+                        if(inv.lastShareResetDate!==dayStr) { inv.todayShareReceived=0; inv.lastShareResetDate=dayStr; }
+                        const limit = inv.getDailyShareLimit();
+                        const remain = limit - inv.todayShareReceived;
+                        if(remain>0) { const add=Math.min(each,remain); inv.gold+=add; inv.todayShareReceived+=add; }
+                    }
+                }
+            }
+            // 月度结算检测
+            if(player.lastMonthlySettle && monthStr!==player.lastMonthlySettle) {
+                this.monthlySettle(player, player.lastMonthlySettle);
+                player.lastMonthlySettle = monthStr;
+            }
+        }
+        delete player.dailyRecords[dayStr];
+    }
+    monthlySettle(player, monthStr) {
+        const types = ["生活","知识","创作","运动","社交","放松"];
+        const mc = player.monthlyTaskCounts[monthStr] || {};
+        let leaveDays = [...player.approvedLeaves].filter(d=>d.startsWith(monthStr)).length;
+        let missing=0;
+        for(let t of types) { let done=mc[t]||0; if(done+leaveDays<20) missing+=20-done-leaveDays; }
+        if(missing>0 && monthStr>player.waiveMonthlyPenaltyUntil) {
+            const penalty = Math.min(missing*20, player.gold);
+            player.gold -= penalty;
+        }
+        delete player.monthlyTaskCounts[monthStr];
+    }
+    checkUnlocks(player) {
+        if(player.gameMode==="pure") return;
+        if(!player.hasJingjing && player.bestLifeStreak>=30) { this.giveChar(player,"靖靖"); player.hasJingjing=true; }
+        if(player.level>=15 && !player.hasCharacter("壮壮")) this.giveChar(player,"壮壮");
+        if(player.level>=30 && !player.hasCharacter("殳叶")) this.giveChar(player,"殳叶");
+        if(player.knowledgeCompleted>=150 && !player.hasCharacter("花花")) this.giveChar(player,"花花");
+        if(player.level>=45 && !player.hasCharacter("雯璪玥宫") && ["花花","语语将","查查","圆圆"].every(n=>player.hasCharacter(n) && player.ownedChars.find(c=>c.name===n)?.level>=4))
+            this.giveChar(player,"雯璪玥宫");
+    }
+    giveChar(player,name) {
+        const t=NPC_TEMPLATES[name];
+        const c=new Character(name,t.rarity,t.base_price||0,t.base_bonus,t.desc,t.char_type);
+        c.owner=player; player.ownedChars.push(c); this.characters.push(c);
+    }
+    removeTempChar(player,charId) {
+        const char = this.characters.find(c=>c.id===charId);
+        if(char) {
+            player.ownedChars = player.ownedChars.filter(c=>c.id!==charId);
+            player.equippedChars = player.equippedChars.filter(c=>c.id!==charId);
+            this.characters = this.characters.filter(c=>c.id!==charId);
+        }
+        player.tempChars = player.tempChars.filter(t=>t.charId!==charId);
+    }
+    buyNPC(player,name) {
+        if(player.gameMode==="pure") return "纯真模式无商店";
+        if(name==="欢欢") return {type:"huanhuan"};
+        if(player.hasCharacter(name)) return "已拥有";
+        const t=NPC_TEMPLATES[name];
+        if(player.gold<t.base_price) return `金币不足${t.base_price}`;
+        player.gold-=t.base_price;
+        const c=new Character(name,t.rarity,t.base_price,t.base_bonus,t.desc,t.char_type);
+        c.owner=player; player.ownedChars.push(c); this.characters.push(c);
+        this.save(); return `✅ 获得 ${name}`;
+    }
+    buyHuanhuan(player,choice) {
+        if(player.ownedChars.some(c=>c.name==="欢欢" && !player.tempChars.some(t=>t.charId===c.id))) return "已拥有正式欢欢";
+        const price = choice==='1'?15000:10000;
+        if(choice==='2' && player.bestQuestStreak<30) return `条件不满足(当前最高六项全勤:${player.bestQuestStreak}天)`;
+        if(player.gold<price) return `金币不足${price}`;
+        // 移除体验卡
+        const temp = player.ownedChars.find(c=>c.name==="欢欢" && player.tempChars.some(t=>t.charId===c.id));
+        if(temp) this.removeTempChar(player,temp.id);
+        player.gold-=price;
+        const t=NPC_TEMPLATES["欢欢"];
+        const c=new Character("欢欢",t.rarity,price,t.base_bonus,t.desc,t.char_type);
+        c.owner=player; player.ownedChars.push(c); this.characters.push(c);
+        this.save(); return "🎉 获得 欢欢";
+    }
+    upgradeChar(player,char) {
+        const maxLv = player.getMaxCharLevel();
+        if(char.level>=maxLv) return "已满级";
+        const cost = char.getUpgradeCost(maxLv);
+        if(cost===null || player.gold<cost) return `金币不足${cost}`;
+        player.gold-=cost; char.level++;
+        if(char.name==="雯璪玥宫" && char.level===5) this.wenEffect(player);
+        this.checkUnlocks(player); this.save();
+        return `✅ ${char.name} 升至${char.level}级`;
+    }
+    wenEffect(player, triggered=new Set()) {
+        if(triggered.has(player)) return;
+        triggered.add(player);
+        for(let p of [player, ...player.friends]) {
+            if(!p.isHuman) continue;
+            const chars = p.ownedChars.filter(c=>!c.isSelf);
+            if(!chars.length) continue;
+            const minLv = Math.min(...chars.map(c=>c.level));
+            if(minLv<5) {
+                for(let c of chars) if(c.level===minLv) c.level=5;
+                if(p.ownedChars.some(c=>c.name==="雯璪玥宫" && c.level===5)) this.wenEffect(p, triggered);
+            }
+        }
+    }
+    equip(player,name) {
+        const c = player.ownedChars.find(c=>c.name===name && !player.equippedChars.includes(c));
+        if(!c) return "未找到"; if(player.equippedChars.length>=player.getMaxEquip()) return "装备栏已满";
+        player.equippedChars.push(c); this.save(); return `已装备 ${name}`;
+    }
+    unequip(player,name) { const idx=player.equippedChars.findIndex(c=>c.name===name); if(idx===-1) return "未装备"; player.equippedChars.splice(idx,1); this.save(); return `已卸下 ${name}`; }
+    submitLeave(player) {
+        const today=new Date().toISOString().slice(0,10);
+        if(player.todayTasksDone>0) return "今天已做过任务"; if(player.leaveRequests.some(r=>r.date===today)) return "已提交";
+        player.leaveRequests.push({date:today,status:"pending"}); this.save(); return "📨 请假申请已提交";
+    }
+    adminApprove(player,dateStr,approve) {
+        const req=player.leaveRequests.find(r=>r.date===dateStr); if(!req) return;
+        req.status=approve?'approved':'rejected'; if(approve) player.approvedLeaves.add(dateStr);
+        this.save();
+    }
+    invest(buyer,target) {
+        if(!buyer.friends.includes(target)) return "不是好友"; if(buyer.investedPlayers.includes(target)) return "已投资";
+        if(buyer.investedPlayers.length>=5) return "已达投资上限"; if(target.investors.length*0.05>=0.5) return "对方额度已满";
+        if(buyer.gold<80) return "金币不足80"; buyer.gold-=80; buyer.investedPlayers.push(target); target.investors.push(buyer); this.save(); return `✅ 投资 ${target.name}`;
+    }
+    addFriend(player,targetName) {
+        const target=this.getPlayer(targetName); if(!target||target===player) return "无效目标";
+        if(target.gameMode==="pure"||player.gameMode==="pure") return "纯真模式无好友";
+        if(player.friends.includes(target)) return "已是好友"; target.pendingRequests.push(player); this.save(); return `📨 已向 ${targetName} 发送申请`;
+    }
+    acceptFriend(player,requester) {
+        player.pendingRequests = player.pendingRequests.filter(r=>r!==requester);
+        player.friends.push(requester); requester.friends.push(player); this.save();
+    }
+    rejectFriend(player,requester) {
+        player.pendingRequests = player.pendingRequests.filter(r=>r!==requester);
+        this.save();
+    }
+    deleteFriend(player,friend) {
+        player.friends = player.friends.filter(f=>f!==friend);
+        friend.friends = friend.friends.filter(f=>f!==player);
+        player.investedPlayers = player.investedPlayers.filter(i=>i!==friend);
+        friend.investors = friend.investors.filter(i=>i!==player);
+        if(friend.investedPlayers.includes(player)) { friend.investedPlayers = friend.investedPlayers.filter(i=>i!==player); player.investors = player.investors.filter(i=>i!==friend); }
+        this.save();
+    }
+    lottery(player) {
+        if(player.level<25) return "需25级"; const today=new Date().toISOString().slice(0,10);
+        if(player.lastLotteryDate===today) return "今日已抽"; player.lastLotteryDate=today;
+        const r=Math.random();
+        if(r<0.8955) return "谢谢惠顾";
+        if(r<0.9769) { player.gold+=10; return "10💰"; }
+        if(r<0.9858) { player.gold+=100; return "100💰"; }
+        if(r<0.9922) { player.inventory["风夜萝娜碎片"]++; return "碎片+1"; }
+        if(r<0.9967) { player.gold+=500; return "500💰"; }
+        if(r<0.9977) {
+            if(!player.hasCharacter("语语将")) this.giveChar(player,"语语将"); else player.gold+=450;
+            return "获得 语语将";
+        }
+        if(r<=1) {
+            if(!player.hasCharacter("风夜萝娜")) this.giveChar(player,"风夜萝娜"); else player.gold+=700;
+            return "获得 风夜萝娜";
+        }
+        // 欢欢体验卡
+        if(player.hasCharacter("欢欢")) { player.gold+=5000; return "已拥有欢欢，补偿5000💰"; }
+        const t=NPC_TEMPLATES["欢欢"];
+        const c=new Character("欢欢",t.rarity,0,t.base_bonus,t.desc,t.char_type); c.level=3;
+        c.owner=player; player.ownedChars.push(c); this.characters.push(c);
+        const expire=new Date(); expire.setDate(expire.getDate()+5);
+        player.tempChars.push({charId:c.id, expireDate:expire.toISOString().slice(0,10)});
+        this.save(); return `🎰 欢欢体验卡(5天)`;
+    }
+    exchangeFragment(player) {
+        if(player.inventory["风夜萝娜碎片"]<10) return "碎片不足";
+        player.inventory["风夜萝娜碎片"]-=10;
+        if(player.hasCharacter("风夜萝娜")) player.gold+=700;
+        else this.giveChar(player,"风夜萝娜");
+        this.save(); return "兑换成功";
+    }
+    save() {
+        const data={players:this.players.map(p=>({
+            name:p.name, gameMode:p.gameMode, gold:p.gold, exp:p.exp, level:p.level,
+            knowledgeCompleted:p.knowledgeCompleted, lifeStreak:p.lifeStreak, bestLifeStreak:p.bestLifeStreak,
+            questStreak:p.questStreak, bestQuestStreak:p.bestQuestStreak, absentStreak:p.absentStreak,
+            taskStreaks:p.taskStreaks, hasJingjing:p.hasJingjing, inventory:p.inventory,
+            ownedIds:p.ownedChars.map(c=>c.id), equippedIds:p.equippedChars.map(c=>c.id),
+            friends:p.friends.map(f=>f.name), pending:p.pendingRequests.map(r=>r.name),
+            invested:p.investedPlayers.map(i=>i.name), investors:p.investors.map(i=>i.name),
+            lastSettleDate:p.lastSettleDate, lastLotteryDate:p.lastLotteryDate,
+            tempChars:p.tempChars, leaveRequests:p.leaveRequests, approvedLeaves:[...p.approvedLeaves],
+            monthlyTaskCounts:p.monthlyTaskCounts, lastMonthlySettle:p.lastMonthlySettle,
+            pureCertificateEarned:p.pureCertificateEarned, todayTasksDone:p.todayTasksDone, todayEarned:p.todayEarned,
+            todayTaskTypes:[...p.todayTaskTypes], todayTypeCounts:p.todayTypeCounts,
+            dailyRecords:Object.fromEntries(Object.entries(p.dailyRecords).map(([k,v])=>[k,{...v,taskTypes:[...v.taskTypes]}]))
+        })), characters:this.characters.map(c=>({
+            id:c.id,name:c.name,rarity:c.rarity,level:c.level,owner:c.owner?.name,
+            base_price:c.base_price,base_bonus:c.base_bonus,char_type:c.char_type,desc:c.desc,original_price:c.original_price
+        }))};
+        localStorage.setItem('neon_plan_v2', JSON.stringify(data));
+    }
+    load() {
+        const raw=localStorage.getItem('neon_plan_v2'); if(!raw) return false;
+        const data=JSON.parse(raw);
+        this.characters=data.characters.map(c=>{ const ch=new Character(c.name,c.rarity,c.base_price,c.base_bonus,c.desc,c.char_type,c.id); ch.level=c.level; ch.original_price=c.original_price; return ch; });
+        const idMap=Object.fromEntries(this.characters.map(c=>[c.id,c]));
+        this.players=data.players.map(p=>{
+            const pl=new Player(p.name,p.gameMode); Object.assign(pl, p);
+            pl.ownedChars=p.ownedIds.map(id=>idMap[id]).filter(Boolean); pl.equippedChars=p.equippedIds.map(id=>idMap[id]).filter(Boolean);
+            pl.friends=[]; pl.pendingRequests=[]; pl.investedPlayers=[]; pl.investors=[];
+            pl.approvedLeaves=new Set(p.approvedLeaves||[]); pl.todayTaskTypes=new Set(p.todayTaskTypes||[]);
+            pl.dailyRecords={}; for(let [k,v] of Object.entries(p.dailyRecords||{})) pl.dailyRecords[k]={...v,taskTypes:new Set(v.taskTypes)};
+            return pl;
+        });
+        this.players.forEach(pl=>{
+            const orig=data.players.find(d=>d.name===pl.name);
+            pl.friends=orig.friends.map(n=>this.getPlayer(n)).filter(Boolean);
+            pl.pendingRequests=orig.pending.map(n=>this.getPlayer(n)).filter(Boolean);
+            pl.investedPlayers=orig.invested.map(n=>this.getPlayer(n)).filter(Boolean);
+            pl.investors=orig.investors.map(n=>this.getPlayer(n)).filter(Boolean);
+        });
+        this.characters.forEach(c=>{ if(c.owner) c.owner=this.getPlayer(c.owner); });
+        return true;
+    }
+}
+
+const game = new Game();
+if(!game.load()) game.save();
+
+// ==================== UI 渲染 ====================
+let currentView = 'tasks';
+
+function renderLogin() {
+    const div = document.getElementById('loginPanel');
+    const humans = game.players.filter(p=>p.isHuman);
+    let html = `<div class="card"><h2>🏙️ 霓典计划</h2>`;
+    if(humans.length) {
+        html += `<p>选择玩家登录：</p><div class="flex">`;
+        humans.forEach(p=> html += `<button onclick="loginAs('${p.name}')">${p.name} (${p.gameMode==='pure'?'纯真':'经典'})</button>`);
+        html += `</div>`;
+    }
+    html += `<div class="flex mt-2"><button onclick="showCreate()">🆕 新建玩家</button><button class="secondary" onclick="loginAsAdmin()">🔑 管理员</button></div></div>`;
+    div.innerHTML = html;
+}
+function showCreate() {
+    document.getElementById('loginPanel').innerHTML = `<div class="card">
+        <input id="newName" placeholder="玩家名字"><br>
+        <select id="newMode"><option value="normal">经典模式</option><option value="pure">纯真模式</option></select><br>
+        <button onclick="createPlayer()">创建</button> <button class="secondary" onclick="renderLogin()">返回</button>
+    </div>`;
+}
+function createPlayer() {
+    const name = document.getElementById('newName').value.trim();
+    const mode = document.getElementById('newMode').value;
+    if(!name) return alert('请输入名字');
+    if(game.createPlayer(name, mode)) renderLogin();
+}
+function loginAs(name) {
+    const p = game.getPlayer(name); if(!p) return;
+    game.currentPlayer = p;
+    game.autoSettle(p); game.checkUnlocks(p);
+    document.getElementById('loginPanel').innerHTML='';
+    document.getElementById('mainPanel').classList.remove('hidden');
+    buildNavigation(p.gameMode==='pure');
+    setView('tasks');
+}
+function loginAsAdmin() {
+    if(prompt('管理员密码')!=='123456') return alert('密码错误');
+    game.currentPlayer = null;
+    document.getElementById('loginPanel').innerHTML='';
+    document.getElementById('mainPanel').classList.remove('hidden');
+    document.getElementById('playerBar').innerHTML = '<span class="badge warn">管理员模式</span>';
+    document.querySelector('nav').innerHTML = '<button onclick="logout()">退出</button>';
+    setView('admin');
+}
+function logout() {
+    if(!confirm('确定退出到登录界面吗？')) return;
+    game.currentPlayer = null;
+    document.getElementById('mainPanel').classList.add('hidden');
+    document.getElementById('playerBar').innerHTML = '';
+    renderLogin();
+}
+function buildNavigation(pureMode) {
+    const nav = document.querySelector('nav');
+    if(pureMode) {
+        nav.innerHTML = `<button id="nav-tasks" onclick="setView('tasks')">任务</button>
+                         <button id="nav-leave" onclick="setView('leave')">请假</button>
+                         <button onclick="logout()">退出</button>`;
+    } else {
+        nav.innerHTML = `<button id="nav-tasks" onclick="setView('tasks')">任务</button>
+                         <button id="nav-chars" onclick="setView('chars')">角色</button>
+                         <button id="nav-shop" onclick="setView('shop')">商店</button>
+                         <button id="nav-friends" onclick="setView('friends')">好友</button>
+                         <button id="nav-invest" onclick="setView('invest')">投资</button>
+                         <button id="nav-lottery" onclick="setView('lottery')">扭蛋</button>
+                         <button id="nav-pokedex" onclick="setView('pokedex')">图鉴</button>
+                         <button id="nav-leave" onclick="setView('leave')">请假</button>
+                         <button onclick="logout()">退出</button>`;
+    }
+}
+function setView(view) {
+    currentView = view;
+    document.querySelectorAll('nav button').forEach(b=>b.classList.remove('active'));
+    document.getElementById(`nav-${view}`)?.classList.add('active');
+    refreshView();
+}
+function refreshView() {
+    if(!game.currentPlayer) { renderAdmin(); return; }
+    const p = game.currentPlayer;
+    document.getElementById('playerBar').innerHTML = `<span class="badge">${p.name}</span><span class="badge">${p.gameMode==='pure'?'纯真':'经典'}</span><span class="badge gold">💰${p.gold}</span><span class="badge xp">⭐Lv${p.level}</span>`;
+    if(p.gameMode==='pure') {
+        if(currentView==='tasks') renderTasks(); else if(currentView==='leave') renderLeave();
+    } else {
+        switch(currentView) {
+            case 'tasks': renderTasks(); break; case 'chars': renderChars(); break; case 'shop': renderShop(); break;
+            case 'friends': renderFriends(); break; case 'invest': renderInvest(); break; case 'lottery': renderLottery(); break;
+            case 'pokedex': renderPokedex(); break; case 'leave': renderLeave(); break;
+        }
+    }
+}
+function renderTasks() {
+    const p=game.currentPlayer; const limit=p.getDailyTaskLimit(); const typeLimit=p.getTypeLimit();
+    const tasks={生活:15,知识:15,创作:10,运动:20,社交:10,放松:5};
+    document.getElementById('content').innerHTML = `<div class="card"><h3>📋 今日任务 (${p.todayTasksDone}/${limit})</h3>
+    ${new Date().toISOString().slice(0,10) in [...p.approvedLeaves]?'<div class="msg">⛱️ 请假中</div>':''}
+    <div class="grid">${Object.entries(tasks).map(([t,r])=>`<div class="task-btn" onclick="doTask('${t}',${r})">${t}<br><small>+${r}💰</small></div>`).join('')}</div>
+    <p class="text-sm mt-2">每类上限:${typeLimit}次 | 已完成:${JSON.stringify(p.todayTypeCounts)}</p></div>`;
+}
+function doTask(type,reward) { const r=game.currentPlayer.completeTask(type,reward); alert(r.msg); game.save(); game.checkUnlocks(game.currentPlayer); refreshView(); }
+function renderChars() {
+    const p=game.currentPlayer; const maxLv=p.getMaxCharLevel();
+    let html=`<div class="card"><h3>👥 角色 (装备栏 ${p.equippedChars.length}/${p.getMaxEquip()})</h3>`;
+    p.equippedChars.forEach(c=>html+=`<div class="owned-item">${c.name} Lv${c.level} [装备中] <button class="secondary" onclick="unequipChar('${c.name}')">卸下</button></div>`);
+    p.ownedChars.filter(c=>!p.equippedChars.includes(c)).forEach(c=>{
+        const cost=c.getUpgradeCost(maxLv);
+        html+=`<div class="owned-item">${c.name} Lv${c.level} (${c.rarity}) +${c.getCurrentBonus()}倍
+        <button onclick="upgradeChar('${c.id}')">升级 ${cost||'满'}</button>
+        <button onclick="equipChar('${c.name}')">装备</button></div>`;
+    });
+    html+=`</div>`; document.getElementById('content').innerHTML=html;
+}
+function upgradeChar(id) { const c=game.characters.find(c=>c.id===id); alert(game.upgradeChar(game.currentPlayer,c)); game.save(); refreshView(); }
+function equipChar(name) { alert(game.equip(game.currentPlayer,name)); game.save(); refreshView(); }
+function unequipChar(name) { alert(game.unequip(game.currentPlayer,name)); game.save(); refreshView(); }
+
+function renderShop() {
+    const p=game.currentPlayer; let html=`<div class="card"><h3>🛒 商店</h3><div class="grid">`;
+    SHOP_NPCS.forEach(name=>{
+        const owned=p.hasCharacter(name);
+        html+=`<div class="task-btn" ${owned?'style="opacity:0.6; pointer-events:none"':''} onclick="buyNPC('${name}')">${name} ${owned?`(已拥有)`:`${NPC_TEMPLATES[name].base_price}💰`}</div>`;
+    });
+    html+=`<div class="task-btn" onclick="buyHuanhuanDialog()">欢欢 传说<br>15000/10000💰</div></div></div>`;
+    document.getElementById('content').innerHTML=html;
+}
+function buyNPC(name) { if(name==="欢欢") return buyHuanhuanDialog(); const r=game.buyNPC(game.currentPlayer,name); alert(r); game.save(); refreshView(); }
+function buyHuanhuanDialog() {
+    const p=game.currentPlayer;
+    if(p.ownedChars.some(c=>c.name==="欢欢" && !p.tempChars.some(t=>t.charId===c.id))) { alert("已拥有正式欢欢"); return; }
+    const choice=prompt("1. 直接购买 15000金\n2. 条件购买 10000金 (需要历史六项全勤≥30天)");
+    if(!choice) return;
+    const r=game.buyHuanhuan(p,choice); alert(r); game.save(); refreshView();
+}
+
+function renderFriends() {
+    const p=game.currentPlayer;
+    let html=`<div class="card"><h3>👫 好友 (${p.friends.length})</h3><ul>`;
+    p.friends.forEach(f=>html+=`<li>${f.name} <button class="danger" onclick="deleteFriend('${f.name}')">删除</button></li>`);
+    html+=`</ul><button onclick="addFriend()">➕ 添加好友</button> <button onclick="handleRequests()">📨 申请 (${p.pendingRequests.length})</button></div>`;
+    document.getElementById('content').innerHTML=html;
+}
+function addFriend() { const n=prompt("对方名字"); if(n) alert(game.addFriend(game.currentPlayer,n)); game.save(); refreshView(); }
+function handleRequests() {
+    const p=game.currentPlayer; if(!p.pendingRequests.length) return alert('无申请');
+    const req=p.pendingRequests[0];
+    if(confirm(`${req.name} 想添加你为好友，接受？`)) game.acceptFriend(p,req); else game.rejectFriend(p,req);
+    game.save(); refreshView();
+}
+function deleteFriend(name) {
+    if(!confirm(`确认删除好友 ${name}？`)) return;
+    const f=game.getPlayer(name); if(f) game.deleteFriend(game.currentPlayer,f);
+    game.save(); refreshView();
+}
+function renderInvest() {
+    const p=game.currentPlayer;
+    let html=`<div class="card"><h3>📈 投资 (已投${p.investedPlayers.length}/5)</h3>`;
+    p.friends.forEach(f=>{
+        if(!p.investedPlayers.includes(f)) html+=`<button onclick="invest('${f.name}')">${f.name} (已售${f.investors.length*5}%)</button> `;
+    });
+    html+=`</div>`; document.getElementById('content').innerHTML=html;
+}
+function invest(name) { const t=game.getPlayer(name); alert(game.invest(game.currentPlayer,t)); game.save(); refreshView(); }
+function renderLottery() {
+    const p=game.currentPlayer;
+    document.getElementById('content').innerHTML=`<div class="card"><h3>🎰 扭蛋 (25级解锁)</h3>
+    <button onclick="doLottery()" ${p.level<25?'disabled':''}>免费抽一次</button>
+    <p class="mt-2">碎片: ${p.inventory['风夜萝娜碎片']} / 10 <button onclick="exchangeFrag()">兑换风夜萝娜</button></p></div>`;
+}
+function doLottery() { alert(game.lottery(game.currentPlayer)); game.save(); refreshView(); }
+function exchangeFrag() { alert(game.exchangeFragment(game.currentPlayer)); game.save(); refreshView(); }
+function renderPokedex() {
+    let html=`<div class="card"><h3>📖 角色图鉴 (加成固定，等级解锁技能)</h3>`;
+    for(let [name,t] of Object.entries(NPC_TEMPLATES)) {
+        const temp=new Character(name,t.rarity,t.base_price,t.base_bonus,t.desc,t.char_type); temp.level=5;
+        const owned=game.currentPlayer?.ownedChars.find(c=>c.name===name);
+        html+=`<p><b>${name}</b> ${t.rarity} | +${temp.getCurrentBonus()}倍 | 获取:${OBTAIN_METHODS[name]||'未知'} | ${owned?`已拥有 Lv${owned.level}`:'未获得'}</p>`;
+    }
+    html+=`</div>`; document.getElementById('content').innerHTML=html;
+}
+function renderLeave() {
+    const p=game.currentPlayer;
+    let html=`<div class="card"><h3>📅 请假</h3><button onclick="submitLeave()">提交今日请假</button>`;
+    if(p.leaveRequests.length) {
+        html+=`<h4>历史申请</h4><ul>`;
+        p.leaveRequests.forEach(r=>html+=`<li>${r.date} - ${r.status==='pending'?'待审批':r.status==='approved'?'已批准':'已拒绝'}</li>`);
+        html+=`</ul>`;
+    }
+    html+=`</div>`; document.getElementById('content').innerHTML=html;
+}
+function submitLeave() { alert(game.submitLeave(game.currentPlayer)); game.save(); refreshView(); }
+function renderAdmin() {
+    let html=`<div class="card"><h3>🛡️ 管理员面板</h3>`;
+    game.players.filter(p=>p.isHuman).forEach(p=>{
+        html+=`<p><b>${p.name}</b> (${p.gameMode}) Lv${p.level} 💰${p.gold} | <button onclick="viewPlayerDetails('${p.name}')">详情</button> <button class="danger" onclick="resetPlayer('${p.name}')">重置记录</button></p>`;
+    });
+    html+=`<h4>请假审批</h4>`;
+    game.players.forEach(p=>p.leaveRequests.filter(r=>r.status==='pending').forEach(r=>{
+        html+=`<p>${p.name} - ${r.date} <button onclick="adminLeave('${p.name}','${r.date}',true)">批准</button> <button onclick="adminLeave('${p.name}','${r.date}',false)">拒绝</button></p>`;
+    }));
+    html+=`</div>`; document.getElementById('content').innerHTML=html;
+}
+function viewPlayerDetails(name) {
+    const p=game.getPlayer(name); if(!p) return;
+    alert(`玩家:${p.name} 模式:${p.gameMode}\n金币:${p.gold} 等级:${p.level} 经验:${p.exp}\n生活连击:${p.lifeStreak} 全勤:${p.questStreak}\n装备:${p.equippedChars.map(c=>c.name).join(',')||'无'}`);
+}
+function resetPlayer(name) {
+    if(!confirm(`确定重置 ${name} 的旷工/连击记录吗？此操作不可撤销。`)) return;
+    const p=game.getPlayer(name); if(!p) return;
+    p.absentStreak=0; p.bestAbsentStreak=0; p.lifeStreak=0; p.bestLifeStreak=0; p.questStreak=0; p.bestQuestStreak=0;
+    for(let k in p.taskStreaks) p.taskStreaks[k]=0;
+    p.lastPenalty=0; p.todayShareReceived=0;
+    game.save(); renderAdmin();
+}
+function adminLeave(name,date,approve) { game.adminApprove(game.getPlayer(name),date,approve); game.save(); renderAdmin(); }
+
+// 初始化
+document.getElementById('mainPanel').innerHTML = `<nav></nav><div id="content"></div>`;
+renderLogin();
+</script>
+</body>
+</html>
