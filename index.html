@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#070a14">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; connect-src 'self' https://*.supabase.co; form-action 'none'">
 <title>霓典计划 · 打卡机 v3</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='24' fill='%237c5cff'/><text x='50' y='72' font-size='62' text-anchor='middle' fill='white' font-family='sans-serif'>霓</text></svg>">
 <style>
@@ -281,6 +282,7 @@ a{color:var(--acc-2)}
 .char-card.mystery .avatar{display:flex;align-items:center;justify-content:center;text-align:center;line-height:1;padding:0;background:rgba(255,255,255,.04);border-color:rgba(255,255,255,.12);color:#8d9ab8}
 .char-card.mystery .avatar svg{display:block}
 .badge.hide{background:rgba(255,255,255,.06);color:#8d9ab8;border:1px dashed rgba(255,255,255,.18)}
+.cloud-sql{max-height:200px;overflow:auto;padding:10px;border:1px solid var(--line);border-radius:10px;background:rgba(0,0,0,.22);font-size:.68rem;line-height:1.55;color:#c8d3e8;white-space:pre-wrap}
 .pips{display:flex;gap:3px}
 .pips i{width:14px;height:4px;border-radius:2px;background:rgba(255,255,255,.12)}
 .pips i.on{background:linear-gradient(90deg,var(--acc),var(--acc-2))}
@@ -438,6 +440,7 @@ select option{background:#141d33}
 <div class="app" id="app"></div>
 <noscript><div style="padding:40px;text-align:center;color:#e9eefb">需要启用 JavaScript 才能使用打卡机。</div></noscript>
 <script>
+
 /* ============================================================================
  * 霓典计划 · 打卡机  v3  —  游戏逻辑层
  * 纯数据 + 纯函数，不依赖 DOM，便于单测。
@@ -481,26 +484,26 @@ select option{background:#141d33}
   /* ------------------------------------------------------------------ */
   const NPCS = {
     欢欢: {
-      rarity: '传说', price: 22000, condPrice: 15000, bonus: 0.75, types: ['all'],
+      rarity: '传说', price: 44000, condPrice: 30000, bonus: 0.75, types: ['all'],
       emoji: '⭐', gender: '男', race: '榭舍犬', role: '全能核心',
       desc: '把最紧的日程排出余裕的全能核心。',
       lore: '榭舍犬族，特招班理论+实践综合第 1 名，演讲家；弟弟圆圆也在特招班。',
-      obtain: '商店 22000 金 + 等级 30，或 15000 金 + 等级 25 + 累计 60 天六类全勤',
-      upgrade: [1800, 2400, 3600, 4800],
+      obtain: '商店 44000 金 + 等级 30，或 30000 金 + 等级 25 + 累计 60 天六类全勤',
+      upgrade: [3600, 4800, 7200, 9600],
       skills: [
         { lv: 1, name: '游刃有余', text: '所有打卡经验 ×2；每天可选择 1 种「节奏」。' },
-        { lv: 4, name: '任务狂', text: '每日打卡上限 +2，同类别上限 +1；「节奏」可同时启用 2 种；花花 4 级后双核联动翻倍。' },
+        { lv: 4, name: '任务狂', text: '每日打卡上限 +2，同类别上限 +1；「节奏」可同时启用 2 种；与特定史诗角色同时装备且其 4 级后，两者自身加成翻倍。' },
         { lv: 5, name: '超级任务狂', text: '每日打卡上限 +3；「节奏」三种全开；六类全勤日额外 +1 霓典积分。' }
       ]
     },
     雯璪玥宫: {
-      rarity: '传说', price: 0, bonus: 0.9, types: ['知识'],
+      rarity: '传说', price: 0, bonus: 5.0, types: ['知识'],
       emoji: '🌌', gender: '女', race: '飞兔', role: '理论主宰',
       desc: '理论评分 59851 的「紫纱线」。她不替你答题，她改写你能抵达的上限。',
       lore: '飞兔族，雯靓悦之女，提前招生班偏理论类学生，理论段排名第 1，评级「紫纱线」。',
       obtain: '等级 50 + 花花 / 语语将 / 查查 / 圆圆 均达到 4 级',
-      hidden: true, hint: '等级 50，且四名知识系角色达到 4 级时现身', clueLevel: 45,
-      upgrade: [1800, 2400, 3600, 4800],
+      hidden: true, hint: '等级 50，且四名知识系角色达到 4 级时现身', clueLevel: 30,
+      upgrade: [3600, 4800, 7200, 9600],
       skills: [
         { lv: 1, name: '永无止境', text: '【拥有】角色等级上限开放至 5 级；装备时知识打卡产出 1 点「灵感」（每日上限 3），可点亮理论星图。' },
         { lv: 4, name: '共鸣狂响', text: '装备位 +2；知识打卡每次额外 +1「灵感」（每次共 2 点），每日上限 5。' },
@@ -514,31 +517,31 @@ select option{background:#141d33}
       lore: '榭舍犬族，理论 1505 / 实践 620，语语将的姐姐。',
       obtain: '累计完成 200 次知识打卡',
       hidden: true, hint: '累计知识打卡 200 次时现身',
-      upgrade: [300, 400, 600, 800],
+      upgrade: [600, 800, 1200, 1600],
       skills: [
         { lv: 4, name: '同频', text: '与她同时装备的所有角色「知识」加成 ×1.5。' },
         { lv: 5, name: '共振', text: '与她同时装备的所有角色「知识」加成 ×2.5。' }
       ]
     },
     风夜萝娜: {
-      rarity: '史诗', price: 1350, bonus: 2.0, types: ['社交', '创作'],
+      rarity: '史诗', price: 5400, bonus: 2.0, types: ['社交', '创作'],
       emoji: '🎬', gender: '女', race: '飞兔', role: '社交创作天后',
       desc: '镜头一开，所有人都会看她。',
       lore: '飞兔族，母亲是风莲霜；舞蹈、走秀、拍电影、灯光秀。',
-      obtain: '商店 1350 金',
-      upgrade: [203, 270, 405, 540],
+      obtain: '商店 5400 金',
+      upgrade: [305, 405, 608, 810],
       skills: [
         { lv: 4, name: '聚光灯', text: '与她同时装备的所有角色「创作」加成 ×1.5。' },
         { lv: 5, name: '主场', text: '与她同时装备的所有角色「创作」加成 ×2.5。' }
       ]
     },
     婕婕: {
-      rarity: '史诗', price: 1250, bonus: 1.2, types: ['生活', '创作'],
+      rarity: '史诗', price: 5000, bonus: 1.2, types: ['生活', '创作'],
       emoji: '🧁', gender: '女', race: '豸灶格辉三南猫', role: '生活创作大师',
       desc: '把普通的一天，过成有香味的那种。',
       lore: '飞兔族，绘画、舞蹈、建筑设计、灯光秀、烹饪。',
-      obtain: '商店 1250 金',
-      upgrade: [188, 250, 375, 500],
+      obtain: '商店 5000 金',
+      upgrade: [282, 375, 563, 750],
       skills: [
         { lv: 4, name: '烟火气', text: '与她同时装备的所有角色「生活」加成 ×1.5。' },
         { lv: 5, name: '小确幸', text: '与她同时装备的所有角色「生活」加成 ×2.5。' }
@@ -551,30 +554,30 @@ select option{background:#141d33}
       lore: '榭洼兔族，实践魔法 987 全班组第一。',
       obtain: '等级达到 30 级自动解锁',
       hidden: true, hint: '等级达到 30 时现身',
-      upgrade: [300, 400, 600, 800],
+      upgrade: [600, 800, 1200, 1600],
       skills: [
         { lv: 4, name: '起跑', text: '与她同时装备的所有角色「运动」加成 ×1.5。' },
         { lv: 5, name: '冲线', text: '与她同时装备的所有角色「运动」加成 ×2.5。' }
       ]
     },
     雘霞: {
-      rarity: '罕见', price: 550, bonus: 0.8, types: ['创作'],
+      rarity: '罕见', price: 2200, bonus: 0.8, types: ['创作'],
       emoji: '🎻', gender: '女', race: '青石环丽马', role: '创作才女',
       desc: '安静地积累，然后在某天发光。',
       lore: '青石环丽马，公益志愿、典籍筛选、舞蹈、灯光秀、乐器。',
-      obtain: '商店 550 金',
-      upgrade: [83, 110, 165, 220], streakType: '创作',
+      obtain: '商店 2200 金',
+      upgrade: [125, 165, 248, 330], streakType: '创作',
       skills: [
         { lv: 5, name: '连载', text: '连续完成创作打卡的第 n 天额外 +n 金（上限 30），中断从 1 重新计。固定金，不受加成上限影响。' }
       ]
     },
     语语将: {
-      rarity: '罕见', price: 500, bonus: 0.5, types: ['知识'],
+      rarity: '罕见', price: 2000, bonus: 0.5, types: ['知识'],
       emoji: '🧩', gender: '男', race: '榭舍犬', role: '理论专家',
       desc: '把难题拆成小块，一块一块吃掉。',
-      lore: '榭舍犬族，理论 1021，花花的弟弟。',
-      obtain: '商店 500 金',
-      upgrade: [75, 100, 150, 200], streakType: '知识',
+      lore: '榭舍犬族，理论 1021，和某位知识系角色是姐弟。',
+      obtain: '商店 2000 金',
+      upgrade: [113, 150, 225, 300], streakType: '知识',
       skills: [
         { lv: 5, name: '推演', text: '连续完成知识打卡的第 n 天额外 +n 金（上限 30），中断从 1 重新计。固定金，不受加成上限影响。' }
       ]
@@ -586,47 +589,47 @@ select option{background:#141d33}
       lore: '利丈倪翼熊，炸药处理师、餐饮公司顾问，笙笙的哥哥。',
       obtain: '历史最高连续 30 天完成生活打卡',
       hidden: true, hint: '历史最高连续生活打卡 30 天时现身',
-      upgrade: [75, 100, 150, 200], streakType: '生活',
+      upgrade: [150, 200, 300, 400], streakType: '生活',
       skills: [
         { lv: 5, name: '拆解', text: '连续完成生活打卡的第 n 天额外 +n 金（上限 30），中断从 1 重新计。固定金，不受加成上限影响。' }
       ]
     },
     浜浜: {
-      rarity: '罕见', price: 450, bonus: 0.35, types: ['运动'],
+      rarity: '罕见', price: 1800, bonus: 0.35, types: ['运动'],
       emoji: '🛫', gender: '男', race: '雪应果花雏鸟', role: '实践专家',
       desc: '今天也要飞起来一点点。',
       lore: '雪应果花雏鸟，魔法竞技、飞行表演、翻译、烹饪。',
-      obtain: '商店 450 金',
-      upgrade: [68, 90, 135, 180], streakType: '运动',
+      obtain: '商店 1800 金',
+      upgrade: [102, 135, 203, 270], streakType: '运动',
       skills: [
         { lv: 5, name: '续航', text: '连续完成运动打卡的第 n 天额外 +n 金（上限 30），中断从 1 重新计。固定金，不受加成上限影响。' }
       ]
     },
     查查: {
-      rarity: '稀有', price: 200, bonus: 0.25, types: ['知识'],
+      rarity: '稀有', price: 800, bonus: 0.25, types: ['知识'],
       emoji: '🔎', gender: '男', race: '显督技龙', role: '理论特长生',
       desc: '查得到，就学得会。',
       lore: '显督技龙，理论 865，喜欢研究每个细节。',
-      obtain: '商店 200 金',
-      upgrade: [30, 40, 60, 80],
+      obtain: '商店 800 金',
+      upgrade: [45, 60, 90, 120],
       skills: []
     },
     娜娜: {
-      rarity: '稀有', price: 200, bonus: 0.75, types: ['放松'],
+      rarity: '稀有', price: 800, bonus: 0.75, types: ['放松'],
       emoji: '🕹️', gender: '女', race: '洋脊汀内兔', role: '游戏大神',
       desc: '会休息的人，才跑得远。',
       lore: '洋脊汀内兔，波波的妹妹，游戏研发员。',
-      obtain: '商店 200 金',
-      upgrade: [30, 40, 60, 80],
+      obtain: '商店 800 金',
+      upgrade: [45, 60, 90, 120],
       skills: []
     },
     笙笙: {
-      rarity: '稀有', price: 200, bonus: 0.15, types: ['生活', '创作'],
+      rarity: '稀有', price: 800, bonus: 0.15, types: ['生活', '创作'],
       emoji: '🍰', gender: '女', race: '利丈倪翼熊', role: '甜品师 / 后勤',
       desc: '把队伍的开销压到最低。',
       lore: '利丈倪翼熊，餐饮公司总监，靖靖的妹妹。',
-      obtain: '商店 200 金',
-      upgrade: [30, 40, 60, 80],
+      obtain: '商店 800 金',
+      upgrade: [45, 60, 90, 120],
       skills: [
         { lv: 1, name: '持家', text: '【拥有】投资费用 ×0.75；除自己外所有角色升级费用 ×0.95。' },
         { lv: 4, name: '精算', text: '【拥有】投资费用 ×0.5；除自己外所有角色升级费用 ×0.92。' },
@@ -640,27 +643,40 @@ select option{background:#141d33}
       lore: '年岚姬祝泰-AS隆贯狄熊，泱泱的哥哥。',
       obtain: '等级达到 15 级自动解锁',
       hidden: true, hint: '等级达到 15 时现身',
-      upgrade: [34, 45, 68, 90],
+      upgrade: [68, 90, 136, 180],
       skills: []
     },
     圆圆: {
-      rarity: '普通', price: 80, bonus: 0.1, types: ['知识'],
+      rarity: '普通', price: 320, bonus: 0.1, types: ['知识'],
       emoji: '🍬', gender: '男', race: '榭舍犬', role: '幼年天才',
       desc: '特招班里年纪最小，起点却高得惊人。',
       lore: '榭舍犬族，欢欢的弟弟，特招班年龄最小（355 岁）；理论 388 / 实践 108，按同龄段是断层式领先，只是总榜上都是大他几百岁的学长学姐。',
-      obtain: '商店 80 金',
-      upgrade: [12, 16, 24, 32],
+      obtain: '商店 320 金',
+      upgrade: [24, 32, 48, 64],
       skills: []
     }
   };
   const NPC_ORDER = ['欢欢', '雯璪玥宫', '花花', '风夜萝娜', '婕婕', '殳叶', '雘霞', '语语将', '靖靖', '浜浜', '查查', '娜娜', '笙笙', '壮壮', '圆圆'];
 
-  // 综合强度（剧情定位 + 技能 + 队伍价值），只用于同稀有度内排序
-  const NPC_POWER = {
-    雯璪玥宫: 100, 欢欢: 98, 花花: 92, 风夜萝娜: 90, 婕婕: 86, 殳叶: 82,
-    靖靖: 74, 语语将: 72, 雘霞: 70, 浜浜: 66, 笙笙: 64, 壮壮: 58, 娜娜: 56, 查查: 40, 圆圆: 34
-  };
-  function powerOf(name) { return NPC_POWER[name] || 0; }
+  // 纯金币常规加成评分：工作簿「初始常规加成」× 等级成长 × 专精覆盖
+  // 不含光环/连击/特殊技能，仅用于“纯金币效益”评分
+  function pureGoldValue(name, level) {
+    const def = NPCS[name];
+    if (!def) return 0;
+    const l = Math.max(1, Math.min(5, level || 1));
+    const b = def.bonus * (1 + 0.2 * (l - 1));
+    const base = def.types.includes('all')
+      ? CAT_ORDER.reduce((s, t) => s + CATS[t].base, 0)
+      : def.types.reduce((s, t) => s + CATS[t].base, 0);
+    return b * base;
+  }
+  const PURE_GOLD_MAX = Math.max(...Object.keys(NPCS).map(n => pureGoldValue(n, 5)));
+  function charScore(name, level) {
+    return Math.round(pureGoldValue(name, level) / PURE_GOLD_MAX * 1000) / 10;
+  }
+  function powerOf(name) { return charScore(name, 5); }
+  const TOP7_SCORE = Object.keys(NPCS).map(n => charScore(n, 5)).sort((a, b) => b - a).slice(0, 7).reduce((s, v) => s + v, 0);
+  const TEAM_SCORE_MAX = Math.round((TOP7_SCORE + 50) * 10) / 10;
 
   /* 理论星图（雯璪玥宫 L1 解锁） */
   const RESEARCH = [
@@ -688,15 +704,15 @@ select option{background:#141d33}
 
   /* 每日悬赏 */
   const BOUNTIES = [
-    { id: 'types3', text: '今日完成 3 种不同类别', reward: 60, check: (p, d) => typeCount(d) >= 3 },
-    { id: 'types4', text: '今日完成 4 种不同类别', reward: 90, check: (p, d) => typeCount(d) >= 4 },
-    { id: 'types6', text: '今日六类全勤', reward: 160, check: (p, d) => !!d.full },
-    { id: 'punch6', text: '今日打卡 6 次', reward: 100, check: (p, d) => d.n >= 6 },
-    { id: 'kn_sport', text: '完成「知识」与「运动」各 1 次', reward: 80, check: (p, d) => (d.types['知识'] || 0) > 0 && (d.types['运动'] || 0) > 0 },
-    { id: 'gold80', text: '今日打卡收入 ≥ 80 金', reward: 90, check: (p, d) => d.gold >= 80 },
-    { id: 'early2', text: '在 12:00 前完成 2 次打卡', reward: 70, check: (p, d) => (d.early || 0) >= 2 },
-    { id: 'note1', text: '为任意一次打卡写一句备注', reward: 60, check: (p, d) => (d.notes || []).some(x => x.note) },
-    { id: 'streak7', text: '当前连续打卡 ≥ 7 天', reward: 110, check: (p) => streakOf(p) >= 7 }
+    { id: 'types3', text: '今日完成 3 种不同类别', reward: 35, check: (p, d) => typeCount(d) >= 3 },
+    { id: 'types4', text: '今日完成 4 种不同类别', reward: 50, check: (p, d) => typeCount(d) >= 4 },
+    { id: 'types6', text: '今日六类全勤', reward: 80, check: (p, d) => !!d.full },
+    { id: 'punch6', text: '今日打卡 6 次', reward: 55, check: (p, d) => d.n >= 6 },
+    { id: 'kn_sport', text: '完成「知识」与「运动」各 1 次', reward: 45, check: (p, d) => (d.types['知识'] || 0) > 0 && (d.types['运动'] || 0) > 0 },
+    { id: 'gold80', text: '今日打卡收入 ≥ 80 金', reward: 50, check: (p, d) => d.gold >= 80 },
+    { id: 'early2', text: '在 12:00 前完成 2 次打卡', reward: 40, check: (p, d) => (d.early || 0) >= 2 },
+    { id: 'note1', text: '为任意一次打卡写一句备注', reward: 35, check: (p, d) => (d.notes || []).some(x => x.note) },
+    { id: 'streak7', text: '当前连续打卡 ≥ 7 天', reward: 60, check: (p) => streakOf(p) >= 7 }
   ];
 
   /* 扭蛋奖池（展示用，实际判定在 rollGacha） */
@@ -740,15 +756,18 @@ select option{background:#141d33}
     { id: 'lv80', name: '霓典基石', desc: '等级达到 80 级', icon: '🏛️', gold: 12000, pp: 220, title: '霓典基石', check: p => p.level >= 80 },
     { id: 'p1000', name: '千次打卡', desc: '累计打卡 1000 次', icon: '🧱', gold: 3000, pp: 50, title: '千次打卡', check: p => p.totals.punches >= 1000 },
     { id: 'donate10k', name: '霓典赞助人', desc: '累计向基金会捐赠 10,000 金', icon: '🎗️', gold: 0, pp: 20, title: '霓典赞助人', check: p => (p.donated || 0) >= 10000 },
-    { id: 'donate50k', name: '基金会理事', desc: '累计向基金会捐赠 50,000 金', icon: '🏛️', gold: 0, pp: 40, title: '基金会理事', check: p => (p.donated || 0) >= 50000 },
-    { id: 'donate200k', name: '终身荣誉', desc: '累计向基金会捐赠 200,000 金', icon: '💎', gold: 0, pp: 80, title: '终身荣誉', check: p => (p.donated || 0) >= 200000 },
+    { id: 'donate30k', name: '基金会理事', desc: '累计向基金会捐赠 30,000 金', icon: '🏛️', gold: 0, pp: 40, title: '基金会理事', check: p => (p.donated || 0) >= 30000 },
+    { id: 'donate60k', name: '终身荣誉', desc: '累计向基金会捐赠 60,000 金', icon: '💎', gold: 0, pp: 80, title: '终身荣誉', check: p => (p.donated || 0) >= 60000 },
     { id: 'rich1k', name: '第一桶金', desc: '持有金币达到 1000', icon: '🪙', gold: 0, pp: 2, check: p => p.gold >= 1000 },
     { id: 'rich10k', name: '万元户', desc: '持有金币达到 10000', icon: '💰', gold: 0, pp: 10, title: '万元户', check: p => p.gold >= 10000 },
     { id: 'collect5', name: '小小的队伍', desc: '拥有 5 名角色', icon: '👥', gold: 300, pp: 5, check: p => new Set(p.chars.filter(c => !c.temp).map(c => c.name)).size >= 5 },
     { id: 'collect10', name: '特招班集合', desc: '拥有 10 名角色', icon: '🏫', gold: 1000, pp: 20, title: '特招班集合', check: p => new Set(p.chars.filter(c => !c.temp).map(c => c.name)).size >= 10 },
     { id: 'collect15', name: '全员到齐', desc: '集齐全部 15 名角色', icon: '🌠', gold: 3000, pp: 60, title: '霓典收藏家', check: p => new Set(p.chars.filter(c => !c.temp).map(c => c.name)).size >= 15 },
+    { id: 'hidden1', name: '发现者', desc: '解锁任意一名隐藏角色', icon: '🔍', gold: 300, pp: 10, title: '发现者', check: p => p.chars.some(c => !c.temp && NPCS[c.name] && NPCS[c.name].hidden) },
+    { id: 'hiddenAll', name: '隐藏收藏家', desc: '解锁全部隐藏角色', icon: '🕵️', gold: 1500, pp: 40, title: '隐藏收藏家', check: p => NPC_ORDER.filter(n => NPCS[n].hidden).every(n => has(p, n)) },
     { id: 'legend', name: '传说中的同桌', desc: '拥有任意传说角色', icon: '👑', gold: 800, pp: 20, title: '传说同桌', check: p => p.chars.some(c => !c.temp && NPCS[c.name] && NPCS[c.name].rarity === '传说') },
     { id: 'research_all', name: '紫纱线', desc: '点亮理论星图全部节点', icon: '🌌', gold: 3000, pp: 80, title: '紫纱线', check: p => p.research.length >= RESEARCH.length },
+    { id: 'team100', name: '满编阵容', desc: '阵容评分达到 100 分', icon: '💯', gold: 1000, pp: 30, title: '满编', check: p => teamScore(p) >= 100 },
     { id: 'pure30', name: '纯粹的三十天', desc: '纯真模式累计打卡 30 天', icon: '🕊️', gold: 0, pp: 10, check: p => p.mode === 'pure' && p.totals.days >= 30 },
     { id: 'pure100', name: '细水长流', desc: '纯真模式累计打卡 100 天', icon: '🌊', gold: 0, pp: 30, title: '细水长流', check: p => p.mode === 'pure' && p.totals.days >= 100 },
     { id: 'notes50', name: '写给自己的信', desc: '累计写下 50 条打卡备注', icon: '✉️', gold: 300, pp: 8, check: p => p.totals.notes >= 50 },
@@ -757,6 +776,16 @@ select option{background:#141d33}
   ];
 
   const TITLE_LIST = ACHIEVEMENTS.filter(a => a.title).map(a => a.title);
+
+  const ACH_GOLD_RATE = 0.5;
+  const PURE_ONLY = new Set(['pure30', 'pure100']);
+  const CLASSIC_ONLY = new Set([
+    'collect5', 'collect10', 'collect15', 'hidden1', 'hiddenAll', 'legend', 'research_all', 'team100',
+    'rich1k', 'rich10k', 'gacha10', 'social5', 'donate10k', 'donate30k', 'donate60k'
+  ]);
+  function achievementsFor(p) {
+    return ACHIEVEMENTS.filter(a => p.mode === 'pure' ? !CLASSIC_ONLY.has(a.id) : !PURE_ONLY.has(a.id));
+  }
 
   /* ------------------------------------------------------------------ */
   /* 工具                                                                */
@@ -818,7 +847,9 @@ select option{background:#141d33}
   /* ------------------------------------------------------------------ */
   /* 数据库                                                              */
   /* ------------------------------------------------------------------ */
-  const DB = { players: [], current: null, version: VERSION };
+  const DB = { players: [], current: null, version: VERSION, updatedAt: null };
+  let SAVE_HOOK = null;
+  function setSaveHook(fn) { SAVE_HOOK = typeof fn === 'function' ? fn : null; }
 
   function blankPlayer(name, mode) {
     const today = todayStr();
@@ -897,6 +928,7 @@ select option{background:#141d33}
         const data = JSON.parse(raw);
         DB.players = (data.players || []).map(normalizePlayer);
         DB.current = null;
+        DB.updatedAt = data.savedAt || data.updatedAt || null;
         return true;
       }
       // 从 v2 旧版迁移
@@ -983,8 +1015,10 @@ select option{background:#141d33}
     try {
       if (typeof localStorage === 'undefined') return;
       DB.players.forEach(prune);
-      localStorage.setItem(STORAGE_KEY, JSON.stringify({ v: VERSION, savedAt: new Date().toISOString(), players: DB.players }));
+      DB.updatedAt = new Date().toISOString();
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ v: VERSION, savedAt: DB.updatedAt, players: DB.players }));
     } catch (e) { console.warn('保存失败', e); }
+    if (SAVE_HOOK) { try { SAVE_HOOK(); } catch (e) { /* 云同步失败不应影响本地保存 */ } }
   }
   function prune(p) {
     const keys = Object.keys(p.days);
@@ -994,13 +1028,14 @@ select option{background:#141d33}
     }
   }
   function exportJSON() {
-    return JSON.stringify({ v: VERSION, exportedAt: new Date().toISOString(), players: DB.players }, null, 2);
+    return JSON.stringify({ v: VERSION, exportedAt: new Date().toISOString(), updatedAt: DB.updatedAt || null, players: DB.players }, null, 2);
   }
   function importJSON(text) {
     const data = JSON.parse(text);
     if (!data || !Array.isArray(data.players)) throw new Error('格式不正确');
     DB.players = data.players.map(normalizePlayer);
     DB.current = DB.players[0] || null;
+    DB.updatedAt = data.updatedAt || data.savedAt || new Date().toISOString();
     save();
     return DB.players.length;
   }
@@ -1039,7 +1074,7 @@ select option{background:#141d33}
   }
 
   const TEST_ACCOUNT_NAME = '霓典测试号';
-  const TEST_TEAM = ['欢欢', '雯璪玥宫', '花花', '风夜萝娜', '婕婕', '殳叶', '娜娜'];
+  const TEST_TEAM = ['欢欢', '雯璪玥宫', '花花', '殳叶', '风夜萝娜', '婕婕', '雘霞'];
 
   function ensureTestAccount(force) {
     let p = getPlayer(TEST_ACCOUNT_NAME);
@@ -1171,6 +1206,36 @@ select option{background:#141d33}
     // 软上限后的角色加成 + 星图研究加成（星图另计）
     return Math.round((capped + rb.all + (type === '知识' ? rb.knowledge : 0)) * 1000) / 1000;
   }
+  function characterBonus(p, type) {
+    if (p.mode === 'pure') return 0;
+    return Math.round(applySoftCap(rawTeamBonus(p, type)) * 1000) / 1000;
+  }
+  function theoreticalBonus(p, type) {
+    if (p.mode === 'pure') return 0;
+    const rb = researchBonus(p);
+    return Math.round((rawTeamBonus(p, type) + rb.all + (type === '知识' ? rb.knowledge : 0)) * 1000) / 1000;
+  }
+  function starScore(p) {
+    if (p.mode === 'pure') return 0;
+    const got = RESEARCH.filter(r => p.research.includes(r.id)).reduce((s, r) => s + r.cost, 0);
+    return Math.round(50 * got / 538);
+  }
+  function teamGold(p, withResearch) {
+    return CAT_ORDER.reduce((sum, t) => sum + CATS[t].base * (1 + (withResearch ? totalBonus(p, t) : characterBonus(p, t))), 0);
+  }
+  function theoreticalGold(p) {
+    return CAT_ORDER.reduce((sum, t) => sum + CATS[t].base * (1 + theoreticalBonus(p, t)), 0);
+  }
+  function teamScore(p) {
+    if (p.mode === 'pure' || !equipped(p).length) return 0;
+    const charSum = equipped(p).reduce((sum, c) => sum + charScore(c.name, c.level), 0);
+    const raw = (charSum + starScore(p)) / TEAM_SCORE_MAX * 100;
+    return clamp(Math.floor(raw * 10 + 1e-6) / 10, 0, 100);
+  }
+  function trimEquipped(p) {
+    const max = equipMax(p);
+    if (p.equipped.length > max) p.equipped = p.equipped.slice(0, max);
+  }
   function shareLimit(p) {
     if (p.level <= 9) return 100;
     if (p.level <= 19) return 150;
@@ -1268,6 +1333,7 @@ select option{background:#141d33}
       p.chars = p.chars.filter(c => !ids.has(c.id));
       p.equipped = p.equipped.filter(id => !ids.has(id));
     }
+    trimEquipped(p);
     settleMonths(p);
     try { settleAch(p); } catch (e) { /* 成就检查不应阻塞主流程 */ }
     if (p.testAccount) p.gold = Math.max(p.gold, 999999999);
@@ -1284,9 +1350,9 @@ select option{background:#141d33}
       const att = attendanceInMonth(p, m);
       p.monthly[m] = { claimed: true, days: att };
       if (att >= 20) {
-        if (p.mode !== 'pure') p.gold += 300;
+        if (p.mode !== 'pure') p.gold += 200;
         p.pp += 15;
-        p.monthly[m].reward = { gold: p.mode === 'pure' ? 0 : 300, pp: 15 };
+        p.monthly[m].reward = { gold: p.mode === 'pure' ? 0 : 200, pp: 15 };
       }
     }
   }
@@ -1343,13 +1409,13 @@ select option{background:#141d33}
   /* ------------------------------------------------------------------ */
   function checkAch(p) {
     let changed = false;
-    for (const a of ACHIEVEMENTS) {
+    for (const a of achievementsFor(p)) {
       if (p.ach.includes(a.id)) continue;
       let ok = false;
       try { ok = !!a.check(p); } catch (e) { ok = false; }
       if (!ok) continue;
       p.ach.push(a.id);
-      if (a.gold && p.mode !== 'pure') p.gold += a.gold;
+      if (a.gold && p.mode !== 'pure') p.gold += Math.round(a.gold * ACH_GOLD_RATE);
       if (a.pp) p.pp += a.pp;
       if (a.title && !p.titles.includes(a.title)) {
         p.titles.push(a.title);
@@ -1402,14 +1468,14 @@ select option{background:#141d33}
     let gold = Math.round(base * (1 + bonus));
     const bits = [];
     const rhythmOn = p.rhythm.date === today && hasEquipped(p, '欢欢');
-    if (p.daily.buffType === type) { gold = Math.round(gold * 1.3); bits.push('今日灵感 ×1.3'); }
+    if (p.daily.buffType === type) { gold = Math.round(gold * 1.2); bits.push('今日灵感 ×1.2'); }
     if (rhythmOn && p.rhythm.active.indexOf('sprint') >= 0 && n >= 4) {
       gold = Math.round(gold * 1.25); bits.push('冲刺 ×1.25');
     }
     if (rhythmOn && p.rhythm.active.indexOf('balance') >= 0 && firstOfType) {
       gold += 10; bits.push('均衡 +10');
     }
-    if (firstOfDay) { gold += 10; bits.push('首签 +10'); }
+    if (firstOfDay) { gold += 5; bits.push('首签 +5'); }
     // 类别连击技能（Lv5 的雘霞/语语将/靖靖/浜浜）
     let streakGold = 0;
     if (firstOfType) {
@@ -1449,11 +1515,11 @@ select option{background:#141d33}
     if (!rec.full && typeCount(rec) >= 6) {
       rec.full = true;
       p.totals.fullDays++;
-      fullBonus = 50;
+      fullBonus = 25;
       gold += fullBonus;
       rec.gold += fullBonus;
       p.pp += 1;
-      bits.push('六类全勤 +50');
+      bits.push('六类全勤 +25');
     }
     const fs = fullStreakOf(p);
     if (fs > p.bestFullStreak) p.bestFullStreak = fs;
@@ -1506,7 +1572,7 @@ select option{background:#141d33}
 
     // 连击里程碑
     const msRewards = [];
-    const MILESTONES = [[7, 100], [14, 200], [30, 500], [60, 1000], [100, 2000], [180, 3000], [365, 5000]];
+    const MILESTONES = [[7, 50], [14, 100], [30, 200], [60, 400], [100, 800], [180, 1200], [365, 2000]];
     for (const [m, rw] of MILESTONES) {
       if (st >= m && !p.ms['s' + m]) { p.ms['s' + m] = true; p.gold += rw; p.pp += Math.round(rw / 50); msRewards.push({ m, gold: rw }); }
     }
@@ -1656,7 +1722,7 @@ select option{background:#141d33}
     if (!c) return { ok: false, msg: '角色不存在' };
     if (c.temp) return { ok: false, msg: '体验卡角色不能升级' };
     const cap = charLevelCap(p);
-    if (c.level >= cap) return { ok: false, msg: cap >= 5 ? '已满级' : '需要雯璪玥宫解锁 5 级' };
+    if (c.level >= cap) return { ok: false, msg: cap >= 5 ? '已满级' : (has(p, '雯璪玥宫') ? '需要雯璪玥宫解锁 5 级' : '需要先解锁更高等级上限') };
     const cost = upgradeCost(p, c);
     if (cost === null) return { ok: false, msg: '已满级' };
     if (p.gold < cost) return { ok: false, msg: `金币不足，还差 ${cost - p.gold}` };
@@ -1677,6 +1743,7 @@ select option{background:#141d33}
   function unequip(p, charId) {
     if (!p.equipped.includes(charId)) return { ok: false, msg: '未装备' };
     p.equipped = p.equipped.filter(x => x !== charId);
+    trimEquipped(p);
     return { ok: true, msg: '已卸下' };
   }
 
@@ -1947,13 +2014,13 @@ select option{background:#141d33}
   /* ------------------------------------------------------------------ */
   global.Game = {
     VERSION, STORAGE_KEY, MAX_LEVEL, BONUS_CAP, BONUS_SOFT, LEAVE_QUOTA, DAILY_BASE, TYPE_BASE, EQUIP_BASE,
-    CATS, CAT_ORDER, NPCS, NPC_ORDER, NPC_POWER, powerOf, RARITY, RESEARCH, RHYTHMS, BOUNTIES, ACHIEVEMENTS, SHOP_ITEMS, TITLE_LIST, GACHA_INFO,
+    CATS, CAT_ORDER, NPCS, NPC_ORDER, charScore, powerOf, RARITY, RESEARCH, RHYTHMS, BOUNTIES, ACHIEVEMENTS, ACH_GOLD_RATE, achievementsFor, SHOP_ITEMS, TITLE_LIST, GACHA_INFO,
     db: DB,
     todayStr, timeStr, addDays, diffDays, monthKey, weekKey, fmt, typeCount, hashStr,
-    blankPlayer, normalizePlayer, load, save, exportJSON, importJSON,
+    blankPlayer, normalizePlayer, load, save, setSaveHook, exportJSON, importJSON,
     getPlayer, createPlayer, deletePlayer, renamePlayer, ensureTestAccount, TEST_ACCOUNT_NAME,
     charOf, has, equipped, hasEquipped, charLevelCap, dailyLimit, typeLimit, rhythmSlots, equipMax,
-    charBonus, researchBonus, rawTeamBonus, applySoftCap, totalBonus, shareLimit, expNeed, levelProgress,
+    charBonus, researchBonus, rawTeamBonus, applySoftCap, totalBonus, characterBonus, theoreticalBonus, teamGold, theoreticalGold, teamScore, starScore, TEAM_SCORE_MAX, trimEquipped, shareLimit, expNeed, levelProgress,
     getDay, isLeave, hasAttendance, streakOf, fullStreakOf, typeStreakOf, attendanceInMonth,
     syncDaily, settleMonths, makeBounty, dailyBuffType,
     gainExp, checkUnlocks, checkAch, settleAch, titleList,
@@ -1968,6 +2035,317 @@ select option{background:#141d33}
     leaderboard
   };
 })(typeof window !== 'undefined' ? window : globalThis);
+
+
+</script>
+<script>
+/* 霓典计划 · 可选的 Supabase 云账号 / 云存档
+ * 静态页面本身没有后端；这里用 Supabase Auth + PostgREST 做：
+ * - 邮箱/密码账号
+ * - 每个账号一份云存档（整个本地数据库）
+ * - 登录后自动拉取/上传，更新 index.html 不会影响云数据
+ */
+(function (global) {
+  'use strict';
+
+  const CONFIG_KEY = 'neon_plan_cloud_config_v1';
+  const SESSION_KEY = 'neon_plan_cloud_session_v1';
+  let config = { url: '', anonKey: '' };
+  let session = null;
+  let ready = false;
+  let suspended = false;
+  let pushTimer = null;
+  let lastError = '';
+  let lastSync = '';
+
+  const trim = s => String(s == null ? '' : s).trim();
+  const configured = () => !!(config.url && config.anonKey);
+  const user = () => (session && session.user) || null;
+  const email = () => (user() && user().email) || '';
+  function emit() { try { global.dispatchEvent(new Event('cloudchange')); } catch (e) { /* ignore */ } }
+  function endpoint(path) { return config.url.replace(/\/+$/, '') + path; }
+
+  function loadConfig() {
+    try {
+      const raw = localStorage.getItem(CONFIG_KEY);
+      if (!raw) return;
+      const v = JSON.parse(raw);
+      config = { url: trim(v.url).replace(/\/+$/, ''), anonKey: trim(v.anonKey) };
+    } catch (e) { config = { url: '', anonKey: '' }; }
+  }
+  function saveConfig() {
+    try { localStorage.setItem(CONFIG_KEY, JSON.stringify(config)); } catch (e) { /* ignore */ }
+  }
+  function loadSession() {
+    try {
+      const raw = localStorage.getItem(SESSION_KEY);
+      if (!raw) return;
+      const v = JSON.parse(raw);
+      if (v && v.access_token && v.user && v.user.id) session = v;
+    } catch (e) { session = null; }
+  }
+  function saveSession() {
+    try {
+      if (session) localStorage.setItem(SESSION_KEY, JSON.stringify(session));
+      else localStorage.removeItem(SESSION_KEY);
+    } catch (e) { /* ignore */ }
+  }
+  function clearSession() {
+    session = null;
+    saveSession();
+    emit();
+  }
+  function applyAuth(data) {
+    if (!data || !data.access_token || !data.user) return false;
+    session = {
+      access_token: data.access_token,
+      refresh_token: data.refresh_token || '',
+      expires_at: Date.now() + (Number(data.expires_in) || 3600) * 1000,
+      user: data.user
+    };
+    saveSession();
+    emit();
+    return true;
+  }
+
+  async function request(path, opts) {
+    opts = opts || {};
+    if (!configured()) throw new Error('还没有配置 Supabase');
+    const headers = Object.assign({ 'Content-Type': 'application/json', apikey: config.anonKey }, opts.headers || {});
+    if (opts.auth !== false && session && session.access_token) {
+      headers.Authorization = 'Bearer ' + session.access_token;
+    }
+    const res = await fetch(endpoint(path), {
+      method: opts.method || 'GET',
+      headers,
+      body: opts.body
+    });
+    const text = await res.text();
+    let data = null;
+    if (text) { try { data = JSON.parse(text); } catch (e) { data = text; } }
+    if (res.status === 401 && opts.auth !== false && session && session.refresh_token && !opts._retry) {
+      const ok = await refresh();
+      if (ok) return request(path, Object.assign({}, opts, { _retry: true }));
+    }
+    if (!res.ok) {
+      const msg = (data && (data.error_description || data.msg || data.message || data.error)) || text || ('HTTP ' + res.status);
+      throw new Error(String(msg));
+    }
+    return data;
+  }
+
+  async function refresh() {
+    if (!session || !session.refresh_token) return false;
+    try {
+      const data = await request('/auth/v1/token?grant_type=refresh_token', {
+        method: 'POST', auth: false,
+        body: JSON.stringify({ refresh_token: session.refresh_token })
+      });
+      return applyAuth(data);
+    } catch (e) {
+      lastError = e.message || '登录已过期';
+      session = null;
+      saveSession();
+      emit();
+      return false;
+    }
+  }
+
+  async function init() {
+    loadConfig();
+    loadSession();
+    if (configured() && session && session.expires_at && session.expires_at < Date.now() + 60000) {
+      try { await refresh(); } catch (e) { /* refresh 已处理 */ }
+    }
+    ready = true;
+    if (global.Game && typeof global.Game.setSaveHook === 'function') {
+      global.Game.setSaveHook(schedulePush);
+    }
+    emit();
+    return status();
+  }
+
+  function configure(url, key) {
+    const nextUrl = trim(url).replace(/\/+$/, '');
+    const nextKey = trim(key);
+    if (!/^https:\/\/.+/i.test(nextUrl)) {
+      return { ok: false, msg: '请填写 https:// 开头的 Supabase Project URL' };
+    }
+    if (nextKey.length < 20) return { ok: false, msg: '请填写 Supabase anon public key' };
+    const changed = nextUrl !== config.url || nextKey !== config.anonKey;
+    config = { url: nextUrl, anonKey: nextKey };
+    saveConfig();
+    if (changed) clearSession();
+    lastError = '';
+    emit();
+    return { ok: true, msg: '云同步配置已保存' };
+  }
+
+  function clearConfig() {
+    config = { url: '', anonKey: '' };
+    session = null;
+    try { localStorage.removeItem(CONFIG_KEY); localStorage.removeItem(SESSION_KEY); } catch (e) { /* ignore */ }
+    lastError = '';
+    lastSync = '';
+    emit();
+    return { ok: true, msg: '已清除云同步配置' };
+  }
+
+  function status() {
+    return {
+      configured: configured(),
+      logged: !!session,
+      email: email(),
+      lastSync,
+      lastError,
+      ready,
+      url: config.url
+    };
+  }
+
+  async function signup(emailAddress, password) {
+    try {
+      const data = await request('/auth/v1/signup', {
+        method: 'POST', auth: false,
+        body: JSON.stringify({ email: trim(emailAddress), password: String(password || '') })
+      });
+      if (data && data.access_token) {
+        applyAuth(data);
+        return { ok: true, msg: '注册并登录成功' };
+      }
+      return { ok: true, msg: '注册成功。若 Supabase 开启了邮箱确认，请查收邮件后再登录。' };
+    } catch (e) {
+      return { ok: false, msg: e.message || '注册失败' };
+    }
+  }
+
+  async function login(emailAddress, password) {
+    try {
+      const data = await request('/auth/v1/token?grant_type=password', {
+        method: 'POST', auth: false,
+        body: JSON.stringify({ email: trim(emailAddress), password: String(password || '') })
+      });
+      if (!applyAuth(data)) return { ok: false, msg: '登录响应缺少会话' };
+      lastError = '';
+      return { ok: true, msg: '登录成功' };
+    } catch (e) {
+      return { ok: false, msg: e.message || '登录失败' };
+    }
+  }
+
+  async function logout() {
+    clearSession();
+    lastSync = '';
+    return { ok: true, msg: '已退出云账号' };
+  }
+
+  async function deleteCloud() {
+    if (!session || !user()) return { ok: false, msg: '请先登录云账号' };
+    try {
+      const uid = encodeURIComponent(user().id);
+      await request('/rest/v1/saves?user_id=eq.' + uid, { method: 'DELETE' });
+      lastSync = '';
+      lastError = '';
+      emit();
+      return { ok: true, msg: '云端存档已删除（本地存档仍然保留）' };
+    } catch (e) {
+      lastError = e.message || '删除云端存档失败';
+      emit();
+      return { ok: false, msg: lastError };
+    }
+  }
+
+  async function fetchSave() {
+    if (!session || !user()) throw new Error('请先登录云账号');
+    const uid = encodeURIComponent(user().id);
+    const rows = await request('/rest/v1/saves?user_id=eq.' + uid + '&select=data,updated_at');
+    return Array.isArray(rows) && rows.length ? rows[0] : null;
+  }
+
+  async function upload(silent) {
+    if (!session || !user()) return { ok: false, msg: '请先登录云账号' };
+    try {
+      const payload = JSON.parse(global.Game.exportJSON());
+      const now = new Date().toISOString();
+      await request('/rest/v1/saves', {
+        method: 'POST',
+        headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
+        body: JSON.stringify({ user_id: user().id, data: payload, updated_at: now })
+      });
+      lastSync = now;
+      lastError = '';
+      emit();
+      return { ok: true, msg: silent ? '已自动上传' : '已上传云存档' };
+    } catch (e) {
+      lastError = e.message || '上传失败';
+      emit();
+      return { ok: false, msg: lastError };
+    }
+  }
+
+  async function download(silent) {
+    if (!session || !user()) return { ok: false, msg: '请先登录云账号' };
+    try {
+      const row = await fetchSave();
+      if (!row) return { ok: false, msg: '云端还没有存档' };
+      const payload = typeof row.data === 'string' ? JSON.parse(row.data) : row.data;
+      suspended = true;
+      try {
+        global.Game.importJSON(JSON.stringify(payload));
+      } finally {
+        suspended = false;
+      }
+      lastSync = row.updated_at || new Date().toISOString();
+      lastError = '';
+      emit();
+      return { ok: true, msg: silent ? '已拉取云存档' : '已从云端拉取存档' };
+    } catch (e) {
+      suspended = false;
+      lastError = e.message || '拉取失败';
+      emit();
+      return { ok: false, msg: lastError };
+    }
+  }
+
+  async function syncOnLogin() {
+    if (!session) return { ok: false, msg: '请先登录云账号' };
+    try {
+      const row = await fetchSave();
+      const localCount = (global.Game.db.players || []).length;
+      if (!localCount) {
+        if (row) return download(true);
+        return { ok: true, msg: '云账号已登录，云端暂无存档' };
+      }
+      if (!row) return upload(true);
+      const localTs = Date.parse(global.Game.db.updatedAt || 0) || 0;
+      const cloudTs = Date.parse(row.updated_at || 0) || 0;
+      if (cloudTs > localTs) return download(true);
+      return upload(true);
+    } catch (e) {
+      lastError = e.message || '同步失败';
+      emit();
+      return { ok: false, msg: lastError };
+    }
+  }
+
+  function schedulePush() {
+    if (!configured() || !session || suspended) return;
+    if (pushTimer) clearTimeout(pushTimer);
+    pushTimer = setTimeout(function () {
+      pushTimer = null;
+      upload(true);
+    }, 1200);
+  }
+
+  global.Cloud = {
+    init, configure, clearConfig, configured, status, user, email,
+    signup, login, logout, upload, download, syncOnLogin, schedulePush,
+    fetchSave, refresh, deleteCloud
+  };
+
+  // 先同步读取配置和本地会话，UI 首屏即可显示状态；过期 token 会异步刷新
+  init();
+})(window);
 
 </script>
 <script>
@@ -2091,6 +2469,98 @@ select option{background:#141d33}
   /* ------------------------------------------------------------------ */
   /* 登录                                                                */
   /* ------------------------------------------------------------------ */
+  function cloudStateText() {
+    if (!window.Cloud) return '云模块未加载';
+    const s = Cloud.status();
+    if (!s.configured) return '未配置';
+    if (!s.logged) return '已配置 · 未登录';
+    return `已登录 ${s.email}${s.lastSync ? ' · 最近同步 ' + new Date(s.lastSync).toLocaleString() : ''}`;
+  }
+
+  function cloudSettingsHTML() {
+    const s = window.Cloud ? Cloud.status() : { configured: false, logged: false };
+    if (!s.configured) {
+      return `<p class="small muted">云账号未配置。配置 Supabase 后，登录同一个账号即可在任何设备读取同一份存档；更新 index.html 不会清除云端数据。</p>
+        <button class="btn" data-act="cloudModal">☁ 配置云同步</button>`;
+    }
+    if (!s.logged) {
+      return `<p class="small muted">已配置 Supabase，但还没有登录。登录后会自动比较本地与云端存档，较新的版本会同步。</p>
+        <button class="btn" data-act="cloudModal">☁ 登录 / 注册</button>`;
+    }
+    return `<p class="small muted">${esc(cloudStateText())}${s.lastError ? ' · <span style="color:#ff9b9b">' + esc(s.lastError) + '</span>' : ''}</p>
+      <div class="row">
+        <button class="btn sm ghost" data-act="cloudUpload">⬆ 立即上传</button>
+        <button class="btn sm ghost" data-act="cloudDownload">⬇ 从云端拉取</button>
+        <button class="btn sm ghost" data-act="cloudEditConfig">⚙ 配置</button>
+        <button class="btn sm danger" data-act="cloudDelete">删除云端存档</button>
+        <button class="btn sm danger" data-act="cloudLogout">退出云账号</button>
+      </div>
+      <p class="tiny muted" style="margin-top:8px">自动保存会在本地改动后约 1 秒上传。云端较新会覆盖本地，反之上传本地；重要节点建议先导出备份。</p>`;
+  }
+
+  function cloudModal(showConfig) {
+    if (!window.Cloud) { toast('云模块未加载', 'bad'); return; }
+    const s = Cloud.status();
+    const configBlock = `
+      <label class="f">Supabase Project URL</label>
+      <input id="cloudUrl" placeholder="https://xxxx.supabase.co" value="${esc(s.url || '')}" autocomplete="off">
+      <label class="f">Supabase anon public key</label>
+      <input id="cloudKey" placeholder="eyJhbGciOi..." autocomplete="off">
+      <p class="tiny muted">anon key 是公开的前端 key，不要填 service_role key。数据由 Supabase RLS 保护。</p>
+      <div class="row">
+        <button class="btn" data-act="cloudSaveConfig">保存配置</button>
+        ${s.configured ? '<button class="btn ghost" data-act="cloudModal">返回登录</button>' : ''}
+        <button class="btn ghost" data-act="closeModal">取消</button>
+      </div>`;
+    const sql = `create table if not exists public.saves (
+  user_id uuid primary key references auth.users(id) on delete cascade,
+  data jsonb not null,
+  updated_at timestamptz not null default now()
+);
+alter table public.saves enable row level security;
+create policy "read own save" on public.saves
+  for select using (auth.uid() = user_id);
+create policy "insert own save" on public.saves
+  for insert with check (auth.uid() = user_id);
+create policy "update own save" on public.saves
+  for update using (auth.uid() = user_id)
+  with check (auth.uid() = user_id);`;
+    let body = '';
+    if (showConfig || !s.configured) {
+      body = `<p class="small muted">在 Supabase 创建项目后，运行下面的 SQL，再把 Project URL 和 anon public key 填进来。</p>
+        ${configBlock}
+        <details style="margin-top:12px"><summary><b>Supabase 建表 SQL</b></summary><pre class="cloud-sql">${esc(sql)}</pre></details>
+        <p class="tiny muted">Supabase → Authentication → Providers → Email 需要开启；测试阶段可关闭 Confirm email。</p>`;
+    } else if (!s.logged) {
+      body = `<p class="small muted">${esc(cloudStateText())}。登录或注册后，会以较新的存档为准同步。</p>
+        <label class="f">邮箱</label>
+        <input id="cloudEmail" type="email" placeholder="you@example.com" autocomplete="username">
+        <label class="f">密码</label>
+        <input id="cloudPwd" type="password" placeholder="至少 8 位（登录旧账号可 6 位）" autocomplete="current-password">
+        <div class="row">
+          <button class="btn" data-act="cloudLogin">登录</button>
+          <button class="btn ghost" data-act="cloudSignup">注册</button>
+          <button class="btn ghost" data-act="cloudEditConfig">配置</button>
+          <button class="btn ghost" data-act="closeModal">取消</button>
+        </div>
+        <p class="tiny muted">若注册后提示查收邮件，请先在 Supabase 关闭邮箱确认，或完成邮件确认再登录。</p>`;
+    } else {
+      body = `<p class="small muted">${esc(cloudStateText())}</p>
+        ${s.lastError ? `<p class="small" style="color:#ff9b9b">${esc(s.lastError)}</p>` : ''}
+        <div class="row">
+          <button class="btn" data-act="cloudUpload">⬆ 上传本地</button>
+          <button class="btn ghost" data-act="cloudDownload">⬇ 拉取云端</button>
+          <button class="btn ghost" data-act="cloudEditConfig">配置</button>
+          <button class="btn danger" data-act="cloudDelete">删除云端</button>
+          <button class="btn danger" data-act="cloudLogout">退出云账号</button>
+          <button class="btn ghost" data-act="closeModal">关闭</button>
+        </div>
+        <p class="tiny muted">一个云账号同步整个本地存档（所有本地玩家）。换设备登录同一个邮箱即可继续。</p>`;
+    }
+    openModal(`<h3>☁ 云账号</h3><div class="m-body">${body}</div>
+      <div class="m-actions"><button class="btn ghost" data-act="closeModal">关闭</button></div>`);
+  }
+
   function viewLogin() {
     const humans = G.db.players;
     let list = '';
@@ -2115,9 +2585,10 @@ select option{background:#141d33}
       <div class="player-list">${list}</div>
       <div class="row" style="justify-content:center">
         <button class="btn" data-act="showCreate">🆕 新建玩家</button>
+        <button class="btn ghost" data-act="cloudModal">☁ 云账号</button>
         <button class="btn ghost" data-act="adminLogin">🔑 管理员</button>
       </div>
-      <div class="divider">数据只保存在这台设备</div>
+      <div class="divider">本地存档 · 可开启云同步</div>
     </div></div>`;
   }
   function viewCreate() {
@@ -2197,7 +2668,7 @@ select option{background:#141d33}
     if (!G.has(p, '殳叶')) out.push({ name: '？？？', cur: p.level, max: 30, unit: '级', note: '隐藏角色 · 等级 30 时现身' });
     if (!G.has(p, '花花')) out.push({ name: '？？？', cur: p.totals.knowledge, max: 200, unit: '次知识', note: '隐藏角色 · 知识打卡 200 次' });
     if (!G.has(p, '靖靖')) out.push({ name: '？？？', cur: p.bestTypeStreak['生活'] || 0, max: 30, unit: '天生活连击', note: '隐藏角色 · 生活连击 30 天' });
-    if (!G.has(p, '雯璪玥宫') && p.level >= 45) {
+    if (!G.has(p, '雯璪玥宫') && p.level >= 30) {
       const chars = ['花花', '语语将', '查查', '圆圆'];
       const ready = chars.filter(n => { const c = G.charOf(p, n); return c && c.level >= 4; }).length;
       out.push({ name: '？？？', cur: Math.min(p.level, 50), max: 50, unit: '级', note: `隐藏角色 · 等级 50 + 四名知识系 4 级（${ready}/4）` });    }
@@ -2269,7 +2740,7 @@ select option{background:#141d33}
 
     <div class="card pad-sm">
       <div class="row between">
-        <div class="today-buff">${p.mode === 'pure' ? '🕊️ 今天也在认真生活' : `✨ 今日灵感：<b>${buff}</b> 打卡金币 +30%`}</div>
+        <div class="today-buff">${p.mode === 'pure' ? '🕊️ 今天也在认真生活' : `✨ 今日灵感：<b>${buff}</b> 打卡金币 +20%`}</div>
         <div class="row" style="gap:6px">
           ${p.doubleNext ? '<span class="badge gold">双倍券已激活</span>' : ''}
           <button class="btn sm ghost" data-act="makeupOpen">🩹 补签 ${p.inventory.makeup}</button>
@@ -2278,7 +2749,7 @@ select option{background:#141d33}
       </div>
       <div class="row between tiny muted" style="margin-top:7px">
         <span>${TIPS[G.hashStr(p.name + G.todayStr()) % TIPS.length]}</span>
-        <span>本月满勤 ${G.attendanceInMonth(p, G.monthKey(G.todayStr()))}/20 天 · 满勤 +${p.mode === 'pure' ? '15 ✦' : '300 金 +15 ✦'} · 请假 ${p.leave.used}/${G.LEAVE_QUOTA}</span>
+        <span>本月满勤 ${G.attendanceInMonth(p, G.monthKey(G.todayStr()))}/20 天 · 满勤 +${p.mode === 'pure' ? '15 ✦' : '200 金 +15 ✦'} · 请假 ${p.leave.used}/${G.LEAVE_QUOTA}</span>
       </div>
     </div>
 
@@ -2447,7 +2918,7 @@ select option{background:#141d33}
 
   function radarHTML(p) {
     const names = G.CAT_ORDER;
-    const vals = names.map(t => G.totalBonus(p, t));
+    const vals = names.map(t => G.theoreticalBonus(p, t));
     const maxVal = Math.max(...vals, 0);
     const scale = Math.max(2, Math.ceil(maxVal * 1.1));
     const cx = 150, cy = 150, R = 100;
@@ -2464,30 +2935,34 @@ select option{background:#141d33}
       const [x, y] = pt(i, R * Math.min(1, vals[i] / scale));
       return `<circle class="dot" cx="${x}" cy="${y}" r="3"><title>${t} +${Math.round(vals[i] * 100)}%</title></circle>`;
     }).join('');
-    const gold = G.CAT_ORDER.reduce((s, t) => s + G.CATS[t].base * (1 + G.totalBonus(p, t)), 0);
-    const score = Math.max(0, Math.min(100, Math.round((gold - 75) / (763 - 75) * 100)));
+    const gold = G.teamGold(p, true);
+    const score = G.teamScore(p);
+    const charScore = G.equipped(p).reduce((s, c) => s + G.charScore(c.name, c.level), 0);
+    const starPts = G.starScore(p);
     const grade = score >= 90 ? 'S' : score >= 75 ? 'A' : score >= 55 ? 'B' : score >= 35 ? 'C' : 'D';
     const minV = Math.min(...vals);
     const weak = names[vals.indexOf(minV)];
-    const suggest = {
-      知识: '花花 / 雯璪玥宫 / 语语将', 运动: '殳叶 / 花花 / 浜浜', 生活: '婕婕 / 靖靖',
-      创作: '风夜萝娜 / 婕婕 / 雘霞', 社交: '风夜萝娜 / 壮壮', 放松: '娜娜 / 壮壮'
-    }[weak];
+    const suggestPool = G.NPC_ORDER.filter(n => {
+      const def = G.NPCS[n];
+      return (def.types.includes('all') || def.types.includes(weak)) && (!def.hidden || G.has(p, n));
+    }).sort((a, b) => G.powerOf(b) - G.powerOf(a)).slice(0, 3);
+    const suggest = suggestPool.length ? suggestPool.join(' / ') : '暂无';
     const rows = names.map((t, i) => `<div class="bonus-line"><span>${G.CATS[t].icon} ${t}</span><b>+${pct(vals[i])}</b></div>`).join('');
     const empty = G.equipped(p).length === 0;
+    const cappedCount = names.filter(t => G.characterBonus(p, t) >= G.BONUS_CAP).length;
     return `<div class="card">
-      <div class="card-h"><h2>🧭 阵容雷达</h2><span class="hint">刻度 0–${scale * 100}% · 自动缩放</span></div>
+      <div class="card-h"><h2>🧭 阵容雷达</h2><span class="hint">刻度 0–${scale * 100}% · 原始角色 + 星图</span></div>
       <div class="radar-wrap">
         <div class="radar-canvas"><svg class="radar" viewBox="0 0 300 300">${grid}${axes}<polygon class="area" points="${poly}"/>${dots}${labels}</svg></div>
         <div class="radar-side">
           <div class="row" style="align-items:flex-end;gap:10px">
-            <div class="radar-score">${score}</div>
-            <div><div class="tiny muted">/100 · ${grade} 级</div><div class="tiny muted">六类各一次 ≈ ${Math.round(gold)} 金</div></div>
+            <div class="radar-score">${score.toFixed(1)}</div>
+            <div><div class="tiny muted">/100 · ${grade} 级</div><div class="tiny muted">角色分 ${charScore} + 星图 ${starPts}</div><div class="tiny muted">六类各一次实际 ≈ ${Math.round(gold)} 金</div></div>
           </div>
           <div class="progress" style="margin:8px 0 10px"><i style="width:${score}%"></i></div>
           ${rows}
           <div class="tiny" style="margin-top:8px;color:#ffd98a">${empty ? '先装备角色，雷达才会展开' : `短板：${weak} +${pct(minV)} · 建议补强 ${suggest}`}</div>
-          <div class="tiny muted">评分基准：7 槽最佳队约 763 金/日 = 100 分；满加成类别 ${vals.filter(v => v >= G.BONUS_CAP).length}/6。</div>
+          <div class="tiny muted">评分：角色纯金币评分总和 + 星图分；分母为 7 名最高评分（L5）+ 满星图 50 = ${G.TEAM_SCORE_MAX}；不乘槽位完整度；分数保留一位小数；实际金币受软上限影响；角色满加成类别 ${cappedCount}/6。</div>
         </div>
       </div>
     </div>`;
@@ -2509,8 +2984,8 @@ select option{background:#141d33}
       }
     }
     const summary = G.CAT_ORDER.map(t => {
-      const b = G.totalBonus(p, t);
-      return `<span class="chip" style="cursor:default" title="${b >= G.BONUS_CAP ? '角色加成已达上限（星图另计）' : ''}">${G.CATS[t].icon} ${t} <b style="color:${b > 0 ? '#ffd98a' : '#6b7896'}">+${pct(b)}</b></span>`;
+      const b = G.theoreticalBonus(p, t);
+      return `<span class="chip" style="cursor:default" title="原始角色加成 + 星图，不含软上限">${G.CATS[t].icon} ${t} <b style="color:${b > 0 ? '#ffd98a' : '#6b7896'}">+${pct(b)}</b></span>`;
     }).join('');
     const owned = p.chars.slice().sort((a, b) => {
       const ra = G.RARITY[G.NPCS[a.name].rarity].order, rb = G.RARITY[G.NPCS[b.name].rarity].order;
@@ -2529,7 +3004,7 @@ select option{background:#141d33}
 
     return `
     <div class="card">
-      <div class="card-h"><h2>👥 出战队伍 <span class="tag">${eq.length}/${max}</span></h2><span class="hint">技能装备时生效（雯的等级上限、笙笙的后勤折扣除外）</span></div>
+      <div class="card-h"><h2>👥 出战队伍 <span class="tag">${eq.length}/${max}</span></h2><span class="hint">技能装备时生效（少数被动除外）</span></div>
       <div class="team">${team}</div>
       <div class="hr"></div>
       <div class="chip-row">${summary}</div>
@@ -2538,7 +3013,7 @@ select option{background:#141d33}
     ${special.length ? `<div class="card"><div class="card-h"><h2>⚙️ 传说技能状态</h2></div><div class="grid g2">${special.join('')}</div></div>` : ''}
     ${w ? researchHTML(p) : ''}
     <div class="card">
-      <div class="card-h"><h2>🗂️ 已拥有角色 <span class="tag">${owned.length}</span></h2><span class="hint">升级需要金币，雯璪玥宫解锁 5 级</span></div>
+      <div class="card-h"><h2>🗂️ 已拥有角色 <span class="tag">${owned.length}</span></h2><span class="hint">升级需要金币${G.has(p, '雯璪玥宫') ? '，雯璪玥宫解锁 5 级' : '，部分角色可解锁 5 级'}</span></div>
       <div class="shop-grid">${cards}</div>
     </div>`;
   }
@@ -2571,7 +3046,7 @@ select option{background:#141d33}
       const def = G.NPCS[n];
       const owned = G.has(p, n);
       return `<div class="char-card ${owned ? 'owned' : ''}">
-        <div class="top">${charAvatar(n)}<div style="flex:1"><div class="nm">${n} ${rarityBadge(def.rarity)}</div><div class="sub">${def.role} · ${def.gender} · ${def.race}</div></div></div>
+        <div class="top">${charAvatar(n)}<div style="flex:1"><div class="nm">${n} ${rarityBadge(def.rarity)}</div><div class="sub">${def.role} · ${def.gender} · ${def.race} · 评分 L1 ${G.charScore(n, 1)}</div></div></div>
         <div class="desc">${def.desc}</div>
         <div class="row between"><span class="badge acc">+${pct(def.bonus)} 基础</span><span class="price ${p.gold >= def.price || owned ? '' : 'no'}">${nf(def.price)} 💰</span></div>
         <div class="char-actions">
@@ -2583,18 +3058,22 @@ select option{background:#141d33}
 
     const hh = G.NPCS['欢欢'];
     const ownedHH = p.chars.some(c => c.name === '欢欢' && !c.temp);
+    const directOk = p.level >= 30 && p.gold >= hh.price;
+    const condOk = p.level >= 25 && (p.totals.fullDays || 0) >= 60 && p.gold >= hh.condPrice;
     return `
     <div class="card">
       <div class="card-h"><h2>🛒 角色商店</h2></div>
       <div class="shop-grid">
         <div class="char-card" style="border-color:rgba(255,200,87,.35)">
-          <div class="top">${charAvatar('欢欢')}<div style="flex:1"><div class="nm">欢欢 ${rarityBadge('传说')}</div><div class="sub">${hh.role}</div></div></div>
+          <div class="top">${charAvatar('欢欢')}<div style="flex:1"><div class="nm">欢欢 ${rarityBadge('传说')}</div><div class="sub">${hh.role} · 评分 L1 ${G.charScore('欢欢', 1)}</div></div></div>
           <div class="desc">${hh.desc}</div>
           <div class="row between"><span class="badge legend">+${pct(hh.bonus)} 全能</span><span class="price">${nf(hh.price)} 💰</span></div>
           <div class="tiny muted">直购 ${nf(hh.price)}（Lv30）· 条件价 ${nf(hh.condPrice)}（Lv25 + 累计 60 天六类全勤）</div>
           <div class="char-actions">
             <button class="btn sm ghost" data-act="dexChar" data-arg="欢欢">技能</button>
-            ${ownedHH ? '<span class="badge ok">已拥有</span>' : `<button class="btn sm gold" data-act="buyHuanhuanModal">购买</button>`}
+            ${ownedHH ? '<span class="badge ok">已拥有</span>' : `
+              <button class="btn sm" data-act="buyHuanhuan" data-arg="1" ${directOk ? '' : 'disabled'} title="${p.level < 30 ? '需要等级 30' : p.gold < hh.price ? '金币不足' : ''}">直购 ${nf(hh.price)}</button>
+              <button class="btn sm gold" data-act="buyHuanhuan" data-arg="2" ${condOk ? '' : 'disabled'} title="${p.level < 25 ? '需要等级 25' : (p.totals.fullDays || 0) < 60 ? '累计六类全勤不足 60 天' : p.gold < hh.condPrice ? '金币不足' : ''}">条件 ${nf(hh.condPrice)}</button>`}
           </div>
         </div>
         ${cards}
@@ -2619,7 +3098,7 @@ select option{background:#141d33}
         <p class="small muted" style="line-height:1.9">霓典积分是「记录」的副产物：升级、全勤、成就、月结都会给。它买不到数值，只能换补签、双倍与称号。</p>
         <div class="hr"></div>
         <div class="row between" style="margin-bottom:8px">
-          <div><b style="font-size:.86rem">向基金会捐赠</b><div class="tiny muted">1000 金 → 3 积分（每日 2 次）</div><div class="tiny" style="color:#ffd98a">累计 ${nf(p.donated || 0)} / 200,000 · 目标「终身荣誉」</div></div>
+          <div><b style="font-size:.86rem">向基金会捐赠</b><div class="tiny muted">1000 金 → 3 积分（每日 2 次）</div><div class="tiny" style="color:#ffd98a">累计 ${nf(p.donated || 0)} / 60,000 · 目标「终身荣誉」</div></div>
           <button class="btn sm" data-act="donate" ${p.gold < 1000 ? 'disabled' : ''}>捐赠</button>
         </div>
         <div class="row between">
@@ -2662,10 +3141,12 @@ select option{background:#141d33}
     const lp = G.levelProgress(p);
     const months = G.monthKey(G.todayStr());
     const att = G.attendanceInMonth(p, months);
-    const ach = G.ACHIEVEMENTS.map(a => {
+    const achList = G.achievementsFor(p);
+    const gotAch = achList.filter(a => p.ach.includes(a.id)).length;
+    const ach = achList.map(a => {
       const on = p.ach.includes(a.id);
       const rw = on ? '已达成' : [
-        (a.gold && p.mode !== 'pure') ? '+' + nf(a.gold) + ' 金' : '',
+        (a.gold && p.mode !== 'pure') ? '+' + nf(Math.round(a.gold * G.ACH_GOLD_RATE)) + ' 金' : '',
         a.pp ? '+' + a.pp + ' ✦' : '',
         a.title ? '称号「' + a.title + '」' : ''
       ].filter(Boolean).join(' · ');
@@ -2708,7 +3189,7 @@ select option{background:#141d33}
       </div>
     </div>
     <div class="card">
-      <div class="card-h"><h2>🏅 成就 <span class="tag">${p.ach.length}/${G.ACHIEVEMENTS.length}</span></h2><span class="hint">每一条都是一次真实发生过的事</span></div>
+      <div class="card-h"><h2>🏅 成就 <span class="tag">${gotAch}/${achList.length}</span></h2><span class="hint">每一条都是一次真实发生过的事</span></div>
       <div class="ach-grid">${ach}</div>
     </div>`;
   }
@@ -2738,7 +3219,7 @@ select option{background:#141d33}
 
     const board = G.leaderboard().slice(0, 10).map((x, i) => `<tr>
       <td class="mono">${i + 1}</td><td>${x === p ? '<b>' + esc(x.name) + '</b>' : esc(x.name)}</td>
-      <td class="n">Lv${x.level}</td><td class="n">${x.pp} ✦</td><td class="n">🔥${x.bestStreak}</td></tr>`).join('');
+      <td>Lv${x.level}</td><td>${x.pp} ✦</td><td>🔥${x.bestStreak}</td></tr>`).join('');
 
     const canPreach = G.canPreach(p);
     return `
@@ -2760,14 +3241,14 @@ select option{background:#141d33}
           <button class="btn sm" data-act="invest" data-arg="${esc(n)}">投资</button></div>`).join('') : '<div class="empty">暂无可投资的好友</div>'}
         <div class="hr"></div>
         <div class="row between">
-          <div><b style="font-size:.86rem">传道</b><div class="tiny muted">${canPreach ? (p.preachWeek === G.weekKey() ? '本周已使用' : '本周可用') : '需要装备 5 级雯璪玥宫'}</div></div>
+          <div><b style="font-size:.86rem">传道</b><div class="tiny muted">${canPreach ? (p.preachWeek === G.weekKey() ? '本周已使用' : '本周可用') : (G.has(p, '雯璪玥宫') ? '需要装备 5 级雯璪玥宫' : '尚未解锁')}</div></div>
           <button class="btn sm pink" data-act="preachOpen" ${canPreach ? '' : 'disabled'}>选择角色</button>
         </div>
       </div>
     </div>
     <div class="card">
       <div class="card-h"><h2>🏆 本地排行榜</h2><span class="hint">按等级 / 积分 / 连击</span></div>
-      <table class="mini-table"><thead><tr><th>#</th><th>玩家</th><th class="n">等级</th><th class="n">积分</th><th class="n">最长连击</th></tr></thead>
+      <table class="mini-table"><thead><tr><th>#</th><th>玩家</th><th>等级</th><th>积分</th><th>最长连击</th></tr></thead>
       <tbody>${board}</tbody></table>
     </div>`;
   }
@@ -2849,7 +3330,7 @@ select option{background:#141d33}
       const owned = p.mode === 'pure' ? false : G.charOf(p, n);
       if (def.hidden && !owned) return hiddenCardHTML(p, n, def);
       return `<div class="char-card">
-        <div class="top">${charAvatar(n)}<div style="flex:1"><div class="nm">${n} ${rarityBadge(def.rarity)}</div><div class="sub">${def.role} · ${def.gender} · ${def.race}</div></div>
+        <div class="top">${charAvatar(n)}<div style="flex:1"><div class="nm">${n} ${rarityBadge(def.rarity)}</div><div class="sub">${def.role} · ${def.gender} · ${def.race} · 评分 L1 ${G.charScore(n, 1)} / L5 ${G.charScore(n, 5)}</div></div>
           ${owned ? `<span class="badge ok">Lv${owned.level}</span>` : `<span class="badge bad">未获得</span>`}</div>
         <div class="desc">${def.desc}<div class="tiny muted" style="margin-top:4px">${def.lore}</div></div>
         <div class="row between"><span class="badge acc">Lv5 加成 +${pct(def.bonus * 1.8)}</span><span class="tiny muted">${typeChips(def.types)}</span></div>
@@ -2868,6 +3349,47 @@ select option{background:#141d33}
   /* 设置                                                                */
   /* ------------------------------------------------------------------ */
   function viewSettings(p) {
+    const isPure = p.mode === 'pure';
+    const rules = isPure ? `
+      <details open><summary><b>打卡与次数</b></summary>
+        <p class="small muted" style="margin-top:8px">每天 6 次基础打卡，六类各 1 次。首签与六类全勤只影响记录和积分；连击按「连续天数」计算，中断归零；请假不打断连击，补签卡可补回最近 7 天的空档。</p></details>
+      <details><summary><b>纯真模式</b></summary>
+        <p class="small muted" style="margin-top:8px">没有角色、商店、好友、扭蛋与金币加成，只有记录、连击、备注和四张等级证书。等级经验仍会累积，但不会产生金币收益。</p></details>
+      <details><summary><b>证书</b></summary>
+        <p class="small muted" style="margin-top:8px">10 级「初涉霓典」、25 级「细水长流」、40 级「心如止水」、50 级「纯粹之人」。</p></details>
+      <details><summary><b>成就</b></summary>
+        <p class="small muted" style="margin-top:8px">纯真模式只显示本模式可完成的成就；角色、收集、扭蛋、好友、阵容与捐赠类成就不在此模式计算。</p></details>` : `
+      <details open><summary><b>打卡与次数</b></summary>
+        <p class="small muted" style="margin-top:8px">每天 6 次基础打卡，六类各 1 次。首签 +5 金，六类全勤额外 +25 金 +1 积分。连击按「连续天数」计算，中断归零；请假不打断连击，补签卡可补回最近 7 天的空档。</p></details>
+      <details><summary><b>金币、经验、等级</b></summary>
+        <p class="small muted" style="margin-top:8px">金币用于角色、升级与道具；经验只用于升级。经验需求 = 40 + 14 ×（当前等级-1）。等级本身不影响打卡收益，避免「越肝越强」的滚雪球。</p></details>
+      <details><summary><b>角色与加成</b></summary>
+        <p class="small muted" style="margin-top:8px">角色加成 = 基础 ×（1 + 0.2 ×（等级-1））。同类型加成相加；部分史诗角色的光环在 4/5 级会放大全队该类型加成；两位传说角色有独立联动。角色部分 +800% 软上限，超出对数递减；理论星图加成另计。连击金币是固定值，不吃加成上限；笙笙的后勤折扣拥有即生效。</p></details>
+      <details><summary><b>欢欢</b></summary>
+        <p class="small muted" style="margin-top:8px">1 级：经验 ×2，每天选 1 种节奏。<br>4 级：每日上限 +2、同类上限 +1、节奏位 2。<br>5 级：每日上限 +3、节奏三种全开、六类全勤 +1 积分。</p>
+        <p class="tiny muted" style="margin-top:6px">获取：等级 25 + 累计 60 天六类全勤 + 30000 金；或等级 30 + 44000 金直购。</p></details>
+      ${G.has(p, '雯璪玥宫') ? `<details><summary><b>雯璪玥宫</b></summary>
+        <p class="small muted" style="margin-top:8px">1 级：拥有即开放角色 5 级上限；装备后知识打卡产出 1 点灵感（每日 3），可点亮理论星图。<br>4 级：装备位 +2；每次知识打卡额外 +1 灵感（每次共 2 点），每日上限 5。<br>5 级：每周一次「传道」，免费升 1 级；满级则 +200 金。</p></details>` : ''}
+      <details><summary><b>扭蛋奖池（20 级开放）</b></summary><div style="margin-top:8px">${gachaPoolBody()}</div></details>
+      <details><summary><b>隐藏角色</b></summary>
+        <p class="small muted" style="margin-top:8px">部分条件角色在图鉴中以「？？？」显示，但稀有度保持可见；达成线索后现身。同档角色按综合强度排序。</p></details>`;
+    const updates = isPure ? `
+      <ul class="small muted" style="padding-left:18px;line-height:1.9">
+        <li>纯真模式独立：没有角色、商店、金币与加成，只有记录、连击、备注、证书与纯真成就。</li>
+        <li>纯真成就单独裁剪：只保留本模式可完成的条目。</li>
+        <li>修复：本地时区日期、存档往返、月度结算重复触发等问题。</li>
+      </ul>` : `
+      <ul class="small muted" style="padding-left:18px;line-height:1.9">
+        <li>两位传说角色技能重做：去掉「全队免费满级 / 天文倍率」，改为节奏、星图、传道等可参与的系统。</li>
+        <li>新增：每日悬赏、今日灵感、节奏、理论星图、成就与称号、排行榜、打卡日历、补签与请假。</li>
+        <li>长线版：等级上限 80（曲线 40 + 14×（等级-1））；星图扩至 13 节点（538 灵感）；新增累计捐赠 1 万 / 3 万 / 6 万的称号里程。</li>
+        <li>欢欢门槛：条件购改为等级 25 + 累计 60 天六类全勤 + 30000 金；直购改为等级 30 + 44000 金。</li>
+        <li>平衡优化：传说联动改为 4 级起；角色加成改软上限（溢出对数递减，最高约 +1050%）；笙笙折扣改为拥有即生效并降为 5/8/12%；升级按钮显示本队预计收益与回本天数。</li>
+        <li>隐藏角色：部分条件角色以「？？？」显示，保留稀有度；同档按综合强度排序；部分线索在 30 级出现。</li>
+        <li>经济重配：角色价格、升级费用、悬赏与成就奖金、捐赠目标整体调整；前期收入不再压过角色加成。</li>
+        <li>修复：本地时区日期、存档往返、装备/好友/投资引用、月度结算重复触发等问题。</li>
+        <li>纯真模式独立：无角色与金币，证书与记录为核心，成就单独裁剪。</li>
+      </ul>`;
     return `
     <div class="card">
       <div class="card-h"><h2>⚙️ 设置</h2></div>
@@ -2879,40 +3401,22 @@ select option{background:#141d33}
         <button class="btn danger" data-act="resetPlayer">重置本玩家进度</button>
       </div>
       <input type="file" id="importFile" accept=".json" style="display:none">
-      <p class="tiny muted" style="margin-top:10px">存档保存在浏览器 localStorage。换设备前请先导出。</p>
+      <p class="tiny muted" style="margin-top:10px">存档保存在浏览器 localStorage。换设备前请先导出，或使用下方云账号同步。</p>
     </div>
 
     <div class="card">
-      <div class="card-h"><h2>📘 规则</h2></div>
-      <details open><summary><b>打卡与次数</b></summary>
-        <p class="small muted" style="margin-top:8px">每天 6 次基础打卡，六类各 1 次。六类全勤额外 +50 金 +1 积分。类别连击按「连续天数」计算，中断归零；请假不打断连击，补签卡可补回最近 7 天的空档。</p></details>
-      <details><summary><b>金币、经验、等级</b></summary>
-        <p class="small muted" style="margin-top:8px">金币用于角色、升级与道具；经验只用于升级，升级解锁角色与商店内容。经验需求 = 40 + 14 ×（当前等级-1）。等级不影响打卡收益，避免「越肝越强」的滚雪球。</p></details>
-      <details><summary><b>角色与加成</b></summary>
-        <p class="small muted" style="margin-top:8px">角色加成 = 基础 ×（1 + 0.2 ×（等级-1））。同类型加成相加；花花 / 殳叶 / 婕婕 / 风夜萝娜 的光环在 4/5 级会放大全队该类型加成。欢欢 + 花花：花花 4 级起，只翻倍这两名角色自身的加成。角色部分 +800% 软上限，超出对数递减；理论星图加成另计。连击金币是固定值，不吃加成上限；笙笙的后勤折扣拥有即生效。</p></details>
-      <details><summary><b>欢欢</b></summary>
-        <p class="small muted" style="margin-top:8px">1 级：经验 ×2，每天选 1 种节奏。<br>4 级：每日上限 +2、同类上限 +1、节奏位 2。<br>5 级：每日上限 +3、节奏三种全开、六类全勤 +1 积分。<br>他不再是「所有金币 ×N」，而是把时间、次数和节奏还给你。</p>
-        <p class="tiny muted" style="margin-top:6px">获取：等级 25 + 累计 60 天六类全勤 + 15000 金；或等级 30 + 22000 金直购。</p></details>
-      <details><summary><b>雯璪玥宫</b></summary>
-        <p class="small muted" style="margin-top:8px">1 级：拥有即开放角色 5 级上限；装备后知识打卡产出 1 点灵感（每日 3），可点亮理论星图。<br>4 级：装备位 +2；每次知识打卡额外 +1 灵感（每次共 2 点），每日上限 5。<br>5 级：每周一次「传道」，免费升 1 级；满级则 +200 金。<br>她不再一次性把全队拉满，而是把「上限」和「传承」交给你。</p></details>
-      <details><summary><b>扭蛋奖池（20 级开放）</b></summary><div style="margin-top:8px">${gachaPoolBody()}</div></details>
-      <details><summary><b>纯真模式</b></summary>
-        <p class="small muted" style="margin-top:8px">没有角色、商店、好友与加成，只有记录、连击与四张等级证书。适合只想安静打卡的人。</p></details>
+      <div class="card-h"><h2>☁️ 云账号</h2><span class="hint">跨设备同步</span></div>
+      ${cloudSettingsHTML()}
     </div>
 
     <div class="card">
-      <div class="card-h"><h2>🛠️ v3 更新</h2></div>
-      <ul class="small muted" style="padding-left:18px;line-height:1.9">
-        <li>欢欢、雯璪玥宫技能重做：去掉「全队免费满级 / 天文倍率」，改为节奏、星图、传道等可参与的系统。</li>
-        <li>新增：每日悬赏、今日灵感、节奏、理论星图、成就与称号、排行榜、打卡日历、补签与请假。</li>
-        <li>长线版：等级上限 80（曲线 40 + 14×（等级-1））；雯璪玥宫 50 级；花花 200 次知识；星图扩至 13 节点（538 灵感）；新增累计捐赠 1 万 / 5 万 / 20 万的称号里程。</li>
-        <li>欢欢门槛：条件购改为等级 25 + 累计 60 天六类全勤 + 15000 金；直购改为等级 30 + 22000 金，不再是一个月就能拿到的早期角色。</li>
-        <li>平衡优化：欢欢 + 花花联动改为花花 4 级起；角色加成改软上限（溢出对数递减，最高约 +1050%）；笙笙折扣改为拥有即生效并降为 5/8/12%；升级按钮显示本队预计收益与回本天数。</li>
-        <li>隐藏角色：靖靖 / 壮壮 / 殳叶 / 花花 / 雯在图鉴中以「？？？」显示，保留稀有度；同档按综合强度排序；雯的线索 45 级出现。</li>
-        <li>经济重配：收入曲线、角色价格、升级费用、投资与扭蛋概率整体调整；加入金币→积分捐赠出口。</li>
-        <li>修复：本地时区日期、存档往返、装备/好友/投资引用、月度结算重复触发等问题。</li>
-        <li>纯真模式独立：无角色与金币，证书与记录为核心。</li>
-      </ul>
+      <div class="card-h"><h2>📘 规则 · ${isPure ? '纯真模式' : '经典模式'}</h2></div>
+      ${rules}
+    </div>
+
+    <div class="card">
+      <div class="card-h"><h2>🛠️ 更新</h2></div>
+      ${updates}
     </div>`;
   }
 
@@ -3007,7 +3511,7 @@ select option{background:#141d33}
     openModal(`
       <div class="row" style="align-items:center;gap:12px">${charAvatar(c.name)}
         <div><h3 style="margin:0">${c.name} ${rarityBadge(def.rarity)}</h3>
-        <div class="tiny muted">${def.role} · ${def.gender} · ${def.race} · Lv${c.level}/${cap}${c.temp ? ' · 体验卡' : ''}</div></div>
+        <div class="tiny muted">${def.role} · ${def.gender} · ${def.race} · Lv${c.level}/${cap} · 评分 ${G.charScore(c.name, c.level)}${c.temp ? ' · 体验卡' : ''}</div></div>
       </div>
       <div class="m-sub" style="margin-top:10px">${def.desc}</div>
       <div class="m-body">
@@ -3082,7 +3586,7 @@ select option{background:#141d33}
         <div class="skill"><b>Lv1 游刃有余</b><br>所有打卡经验 ×2；每天可选择 1 种节奏。</div>
         <div class="skill"><b>Lv4 任务狂</b><br>每日上限 +2、同类上限 +1、节奏位 2。</div>
         <div class="skill"><b>Lv5 超级任务狂</b><br>每日上限 +3、节奏三种全开、六类全勤 +1 积分。</div>
-        <p class="tiny muted" style="margin-top:10px">与花花同时装备、且花花 4 级后，只翻倍两者自身的加成，不再放大全队。</p>
+        <p class="tiny muted" style="margin-top:10px">与特定史诗角色同时装备、且其 4 级后，只翻倍两者自身的加成，不再放大全队。</p>
       </div>
       <div class="m-actions">
         <button class="btn gold" data-act="buyHuanhuan" data-arg="1" ${p.gold < hh.price || !lvDirect ? 'disabled' : ''}>直接购买 ${nf(hh.price)}💰（Lv${p.level}/30）</button>
@@ -3163,7 +3667,7 @@ select option{background:#141d33}
         toast(msg, 'gold');
         if (res.ups) toast(`升级！Lv ${p.level}`, 'ok');
         if (res.ideaGain) toast('灵感 +1', 'ok');
-        if (res.fullBonus) toast('六类全勤 +50 金 +1 积分', 'ok');
+        if (res.fullBonus) toast('六类全勤 +25 金 +1 积分', 'ok');
         if (res.unlocks && res.unlocks.length) res.unlocks.forEach(u => toast(`解锁 ${u.name}（${u.why}）`, 'ok'));
         if (res.msRewards && res.msRewards.length) res.msRewards.forEach(m => toast(`连续 ${m.m} 天 +${m.gold} 金`, 'gold'));
         if (p.ach.length > achBefore) toast('成就达成：' + p.ach.slice(achBefore).map(id => (G.ACHIEVEMENTS.find(a => a.id === id) || {}).name).join(' / '), 'ok');
@@ -3304,6 +3808,67 @@ select option{background:#141d33}
         if (!(await ask('重置进度', `将清空 <b>${esc(p.name)}</b> 的全部打卡、金币、角色与成就，且不可恢复。<br>建议先导出存档。`, '确认重置'))) return;
         resetProgress(p); G.save(); App.view = 'tasks'; render(); toast('已重置', 'ok'); return;
       }
+      case 'cloudModal': { cloudModal(false); return; }
+      case 'cloudEditConfig': { cloudModal(true); return; }
+      case 'cloudSaveConfig': {
+        const r = Cloud.configure(($('#cloudUrl') || {}).value || '', ($('#cloudKey') || {}).value || '');
+        toast(r.msg, r.ok ? 'ok' : 'bad');
+        if (r.ok) cloudModal(false);
+        return;
+      }
+      case 'cloudLogin': {
+        const email = (($('#cloudEmail') || {}).value || '').trim();
+        const pwd = ($('#cloudPwd') || {}).value || '';
+        if (!email || pwd.length < 6) { toast('请输入邮箱和至少 6 位密码', 'bad'); return; }
+        const r = await Cloud.login(email, pwd);
+        if (!r.ok) { toast(r.msg, 'bad'); return; }
+        const s = await Cloud.syncOnLogin();
+        toast(r.msg + ' · ' + s.msg, s.ok ? 'ok' : 'bad');
+        closeModal(); App.render();
+        return;
+      }
+      case 'cloudSignup': {
+        const email = (($('#cloudEmail') || {}).value || '').trim();
+        const pwd = ($('#cloudPwd') || {}).value || '';
+        if (!email || pwd.length < 8) { toast('注册请使用至少 8 位密码', 'bad'); return; }
+        const r = await Cloud.signup(email, pwd);
+        toast(r.msg, r.ok ? 'ok' : 'bad');
+        if (!r.ok) return;
+        if (Cloud.status().logged) {
+          const s = await Cloud.syncOnLogin();
+          toast(s.msg, s.ok ? 'ok' : 'bad');
+          closeModal(); App.render();
+        } else {
+          closeModal();
+        }
+        return;
+      }
+      case 'cloudUpload': {
+        const r = await Cloud.upload();
+        toast(r.msg, r.ok ? 'ok' : 'bad');
+        if (r.ok) App.render();
+        return;
+      }
+      case 'cloudDownload': {
+        if (!(await ask('从云端拉取', '云端存档会覆盖本地当前存档。确定吗？建议先导出本地备份。', '拉取'))) return;
+        const r = await Cloud.download();
+        toast(r.msg, r.ok ? 'ok' : 'bad');
+        if (r.ok) { closeModal(); App.render(); }
+        return;
+      }
+      case 'cloudDelete': {
+        if (!(await ask('删除云端存档', '只删除 Supabase 里的云端存档，本地存档仍保留。删除后其它设备将无法再拉取这份存档。确定吗？', '删除云端'))) return;
+        const r = await Cloud.deleteCloud();
+        toast(r.msg, r.ok ? 'ok' : 'bad');
+        if (r.ok) App.render();
+        return;
+      }
+      case 'cloudLogout': {
+        await Cloud.logout();
+        toast('已退出云账号', 'ok');
+        closeModal(); App.render();
+        return;
+      }
       case 'adminLogin': {
         openModal(`<h3>🔑 管理员</h3><div class="m-sub">本地面板，可修改金币、等级与删除存档</div>
           <input id="adminPwd" type="password" placeholder="输入管理员密码" autocomplete="off">
@@ -3356,7 +3921,7 @@ select option{background:#141d33}
 
   function dexOnlyModal(name) {
     const def = G.NPCS[name];
-    openModal(`<h3>${def.emoji} ${name} ${rarityBadge(def.rarity)}</h3><div class="m-sub">${def.role} · ${def.gender} · ${def.race}</div>
+    openModal(`<h3>${def.emoji} ${name} ${rarityBadge(def.rarity)}</h3><div class="m-sub">${def.role} · ${def.gender} · ${def.race} · 评分 L1 ${G.charScore(name, 1)}</div>
       <div class="m-body"><div class="tiny muted" style="margin-bottom:10px">${def.lore}</div>${skillsHTML(def, 5, false)}
       <div class="hr"></div><div class="tiny muted">获取：${def.obtain}</div></div>
       <div class="m-actions"><button class="btn ghost" data-act="closeModal">关闭</button></div>`);
