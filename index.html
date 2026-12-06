@@ -847,7 +847,7 @@ select option{background:#141d33}
   /* ------------------------------------------------------------------ */
   /* 数据库                                                              */
   /* ------------------------------------------------------------------ */
-  const DB = { players: [], current: null, version: VERSION, updatedAt: null };
+  const DB = { players: [], trash: [], current: null, version: VERSION, updatedAt: null };
   let SAVE_HOOK = null;
   function setSaveHook(fn) { SAVE_HOOK = typeof fn === 'function' ? fn : null; }
 
@@ -855,7 +855,10 @@ select option{background:#141d33}
     const today = todayStr();
     const p = {
       v: VERSION, name, mode: mode === 'pure' ? 'pure' : 'normal',
-      created: today, lastSeen: today, testAccount: false,
+      playerId: uid(),
+      passwordSalt: '', passwordHash: '', passwordIterations: 0,
+      updatedAt: new Date().toISOString(), cloudUpdatedAt: '',
+      created: today, lastSeen: today, testAccount: false, deletedAt: '',
       gold: mode === 'pure' ? 0 : 120,
       exp: 0, level: 1, pp: 0,
       chars: [], equipped: [],
@@ -889,6 +892,13 @@ select option{background:#141d33}
 
   function normalizePlayer(raw) {
     const p = Object.assign(blankPlayer(raw.name || '无名', raw.mode), raw);
+    p.playerId = raw.playerId || p.playerId || uid();
+    p.passwordSalt = String(raw.passwordSalt || '');
+    p.passwordHash = String(raw.passwordHash || '');
+    p.passwordIterations = Number(raw.passwordIterations) || 0;
+    p.updatedAt = raw.updatedAt || new Date().toISOString();
+    p.cloudUpdatedAt = raw.cloudUpdatedAt || '';
+    p.deletedAt = raw.deletedAt || '';
     // 嵌套对象补齐
     p.totals = Object.assign(blankPlayer('x', 'normal').totals, raw.totals || {});
     p.bestTypeStreak = Object.assign({ 生活: 0, 知识: 0, 创作: 0, 运动: 0, 社交: 0, 放松: 0 }, raw.bestTypeStreak || {});
@@ -927,6 +937,7 @@ select option{background:#141d33}
       if (raw) {
         const data = JSON.parse(raw);
         DB.players = (data.players || []).map(normalizePlayer);
+        DB.trash = (data.trash || []).map(normalizePlayer);
         DB.current = null;
         DB.updatedAt = data.savedAt || data.updatedAt || null;
         return true;
@@ -1015,8 +1026,10 @@ select option{background:#141d33}
     try {
       if (typeof localStorage === 'undefined') return;
       DB.players.forEach(prune);
+      DB.trash.forEach(prune);
       DB.updatedAt = new Date().toISOString();
-      localStorage.setItem(STORAGE_KEY, JSON.stringify({ v: VERSION, savedAt: DB.updatedAt, players: DB.players }));
+      if (DB.current) DB.current.updatedAt = DB.updatedAt;
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ v: VERSION, savedAt: DB.updatedAt, players: DB.players, trash: DB.trash }));
     } catch (e) { console.warn('保存失败', e); }
     if (SAVE_HOOK) { try { SAVE_HOOK(); } catch (e) { /* 云同步失败不应影响本地保存 */ } }
   }
@@ -1028,12 +1041,13 @@ select option{background:#141d33}
     }
   }
   function exportJSON() {
-    return JSON.stringify({ v: VERSION, exportedAt: new Date().toISOString(), updatedAt: DB.updatedAt || null, players: DB.players }, null, 2);
+    return JSON.stringify({ v: VERSION, exportedAt: new Date().toISOString(), updatedAt: DB.updatedAt || null, players: DB.players, trash: DB.trash }, null, 2);
   }
   function importJSON(text) {
     const data = JSON.parse(text);
     if (!data || !Array.isArray(data.players)) throw new Error('格式不正确');
     DB.players = data.players.map(normalizePlayer);
+    DB.trash = (data.trash || []).map(normalizePlayer);
     DB.current = DB.players[0] || null;
     DB.updatedAt = data.updatedAt || data.savedAt || new Date().toISOString();
     save();
@@ -1118,15 +1132,165 @@ select option{background:#141d33}
     return { ok: true, created, msg: created ? '已创建测试账号「霓典测试号」' : '已重置测试账号「霓典测试号」' };
   }
 
-  function deletePlayer(name) {    DB.players = DB.players.filter(p => p.name !== name);
-    DB.players.forEach(p => {
-      p.friends = p.friends.filter(n => n !== name);
-      p.pending = p.pending.filter(n => n !== name);
-      p.invested = p.invested.filter(n => n !== name);
-      p.investors = p.investors.filter(n => n !== name);
+  const TRASH_DAYS = 14;
+  function deletePlayer(name) {
+    const p = getPlayer(name);
+    if (!p) return { ok: false, msg: '玩家不存在' };
+    p.deletedAt = new Date().toISOString();
+    DB.players = DB.players.filter(x => x !== p);
+    DB.trash.push(p);
+    DB.players.forEach(op => {
+      op.friends = op.friends.filter(n => n !== name);
+      op.pending = op.pending.filter(n => n !== name);
+      op.invested = op.invested.filter(n => n !== name);
+      op.investors = op.investors.filter(n => n !== name);
     });
     if (DB.current && DB.current.name === name) DB.current = null;
     save();
+    return { ok: true, msg: '已移入最近删除，14 天内可恢复', playerId: p.playerId, deletedAt: p.deletedAt };
+  }
+  function restorePlayer(name) {
+    const idx = DB.trash.findIndex(p => p.name === name);
+    if (idx < 0) return { ok: false, msg: '最近删除里没有这个名字' };
+    if (getPlayer(name)) return { ok: false, msg: '已有同名玩家，先改名再恢复' };
+    const p = DB.trash[idx];
+    p.deletedAt = '';
+    DB.trash.splice(idx, 1);
+    DB.players.push(p);
+    save();
+    return { ok: true, msg: '已恢复玩家', player: p };
+  }
+  function purgeTrashPlayer(name) {
+    const before = DB.trash.length;
+    DB.trash = DB.trash.filter(p => p.name !== name);
+    if (DB.trash.length === before) return { ok: false, msg: '最近删除里没有这个名字' };
+    save();
+    return { ok: true, msg: '已彻底删除' };
+  }
+  function purgeExpiredTrash() {
+    const cutoff = Date.now() - TRASH_DAYS * 86400000;
+    const removed = [];
+    DB.trash = DB.trash.filter(p => {
+      const t = Date.parse(p.deletedAt || 0) || 0;
+      if (t < cutoff) { removed.push(p); return false; }
+      return true;
+    });
+    if (removed.length) save();
+    return removed;
+  }
+  function trashPlayers() {
+    const cutoff = Date.now() - TRASH_DAYS * 86400000;
+    return DB.trash.filter(p => (Date.parse(p.deletedAt || 0) || 0) >= cutoff);
+  }
+  function playerById(id) {
+    return DB.players.find(p => p.playerId === id) || DB.trash.find(p => p.playerId === id) || null;
+  }
+  /* 玩家密码与端到端加密（云存档只保存密文） */
+  const PASSWORD_ITERATIONS = 150000;
+  function bytesToB64(bytes) {
+    let s = '';
+    const arr = new Uint8Array(bytes);
+    for (let i = 0; i < arr.length; i += 0x8000) {
+      s += String.fromCharCode.apply(null, arr.subarray(i, i + 0x8000));
+    }
+    return btoa(s);
+  }
+  function b64ToBytes(str) {
+    const bin = atob(String(str || ''));
+    const out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  }
+  async function derivePasswordKey(password, salt, iterations) {
+    if (!globalThis.crypto || !crypto.subtle) throw new Error('当前环境不支持加密（请用 HTTPS 打开）');
+    const baseKey = await crypto.subtle.importKey(
+      'raw', new TextEncoder().encode(String(password)), 'PBKDF2', false, ['deriveBits']
+    );
+    const bits = await crypto.subtle.deriveBits(
+      { name: 'PBKDF2', salt: new Uint8Array(salt), iterations: iterations || PASSWORD_ITERATIONS, hash: 'SHA-256' },
+      baseKey, 256
+    );
+    return new Uint8Array(bits);
+  }
+  function sameBytes(a, b) {
+    if (a.length !== b.length) return false;
+    let diff = 0;
+    for (let i = 0; i < a.length; i++) diff |= a[i] ^ b[i];
+    return diff === 0;
+  }
+  function hasPlayerPassword(p) { return !!(p && p.passwordHash && p.passwordSalt); }
+  async function setPlayerPassword(p, password) {
+    if (!p) return { ok: false, msg: '玩家不存在' };
+    if (String(password || '').length < 8) return { ok: false, msg: '密码至少 8 位' };
+    const salt = crypto.getRandomValues(new Uint8Array(16));
+    const key = await derivePasswordKey(password, salt, PASSWORD_ITERATIONS);
+    p.passwordSalt = bytesToB64(salt);
+    p.passwordHash = bytesToB64(key);
+    p.passwordIterations = PASSWORD_ITERATIONS;
+    return { ok: true, msg: '密码已设置' };
+  }
+  async function verifyPlayerPassword(p, password) {
+    if (!hasPlayerPassword(p)) return false;
+    try {
+      const key = await derivePasswordKey(password, b64ToBytes(p.passwordSalt), p.passwordIterations || PASSWORD_ITERATIONS);
+      return sameBytes(key, b64ToBytes(p.passwordHash));
+    } catch (e) { return false; }
+  }
+  async function encryptPlayerData(p) {
+    if (!hasPlayerPassword(p)) throw new Error('该玩家还没有设置密码，不能加密上传');
+    const key = await crypto.subtle.importKey('raw', b64ToBytes(p.passwordHash), { name: 'AES-GCM' }, false, ['encrypt']);
+    const payload = JSON.parse(JSON.stringify(p));
+    delete payload.passwordHash;
+    delete payload.passwordSalt;
+    delete payload.passwordIterations;
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, new TextEncoder().encode(JSON.stringify(payload)));
+    return {
+      v: 1,
+      playerId: p.playerId,
+      name: p.name,
+      salt: p.passwordSalt,
+      iterations: p.passwordIterations || PASSWORD_ITERATIONS,
+      iv: bytesToB64(iv),
+      ciphertext: bytesToB64(new Uint8Array(ct))
+    };
+  }
+  async function decryptEnvelope(env, keyBytes) {
+    if (!env || !env.ciphertext || !env.iv || !env.salt) throw new Error('云存档格式不正确');
+    const key = await crypto.subtle.importKey('raw', keyBytes, { name: 'AES-GCM' }, false, ['decrypt']);
+    let plain;
+    try {
+      plain = await crypto.subtle.decrypt(
+        { name: 'AES-GCM', iv: b64ToBytes(env.iv) }, key, b64ToBytes(env.ciphertext)
+      );
+    } catch (e) {
+      throw new Error('密码错误，或云存档已损坏');
+    }
+    const p = JSON.parse(new TextDecoder().decode(plain));
+    p.playerId = env.playerId || p.playerId;
+    p.name = p.name || env.name || '无名';
+    p.passwordSalt = env.salt;
+    p.passwordHash = bytesToB64(keyBytes);
+    p.passwordIterations = Number(env.iterations) || PASSWORD_ITERATIONS;
+    return normalizePlayer(p);
+  }
+  async function decryptPlayerData(env, password) {
+    if (!env || !env.salt) throw new Error('云存档格式不正确');
+    const salt = b64ToBytes(env.salt);
+    const iterations = Number(env.iterations) || PASSWORD_ITERATIONS;
+    const keyBytes = await derivePasswordKey(password, salt, iterations);
+    return decryptEnvelope(env, keyBytes);
+  }
+  async function decryptPlayerDataWithKey(env, keyB64) {
+    return decryptEnvelope(env, b64ToBytes(keyB64));
+  }
+  function upsertCloudPlayer(player) {
+    const p = normalizePlayer(player);
+    const i = DB.players.findIndex(x => x.playerId === p.playerId || x.name === p.name);
+    if (i >= 0) DB.players[i] = p;
+    else DB.players.push(p);
+    save();
+    return p;
   }
   function charOf(p, name) { return p.chars.find(c => c.name === name); }
   function has(p, name) { return !!charOf(p, name); }
@@ -2018,7 +2182,9 @@ select option{background:#141d33}
     db: DB,
     todayStr, timeStr, addDays, diffDays, monthKey, weekKey, fmt, typeCount, hashStr,
     blankPlayer, normalizePlayer, load, save, setSaveHook, exportJSON, importJSON,
-    getPlayer, createPlayer, deletePlayer, renamePlayer, ensureTestAccount, TEST_ACCOUNT_NAME,
+    getPlayer, createPlayer, deletePlayer, restorePlayer, purgeTrashPlayer, purgeExpiredTrash, trashPlayers, playerById, upsertCloudPlayer,
+    renamePlayer, ensureTestAccount, TEST_ACCOUNT_NAME, TRASH_DAYS,
+    hasPlayerPassword, setPlayerPassword, verifyPlayerPassword, encryptPlayerData, decryptPlayerData, decryptPlayerDataWithKey,
     charOf, has, equipped, hasEquipped, charLevelCap, dailyLimit, typeLimit, rhythmSlots, equipMax,
     charBonus, researchBonus, rawTeamBonus, applySoftCap, totalBonus, characterBonus, theoreticalBonus, teamGold, theoreticalGold, teamScore, starScore, TEAM_SCORE_MAX, trimEquipped, shareLimit, expNeed, levelProgress,
     getDay, isLeave, hasAttendance, streakOf, fullStreakOf, typeStreakOf, attendanceInMonth,
@@ -2039,17 +2205,18 @@ select option{background:#141d33}
 
 </script>
 <script>
-/* 霓典计划 · 可选的 Supabase 云账号 / 云存档
- * 静态页面本身没有后端；这里用 Supabase Auth + PostgREST 做：
- * - 邮箱/密码账号
- * - 每个账号一份云存档（整个本地数据库）
- * - 登录后自动拉取/上传，更新 index.html 不会影响云数据
+/* 霓典计划 · 可选 Supabase 云账号 / 玩家级 E2EE 云存档
+ * - 一个 Supabase 账号可以有多名玩家
+ * - 每个玩家一行 player_saves，按 user_id + player_id 隔离
+ * - 玩家密码派生 AES-GCM 密钥；Supabase 只保存密文
+ * - 删除玩家 = deleted_at 软删除，14 天内可恢复
  */
 (function (global) {
   'use strict';
 
   const CONFIG_KEY = 'neon_plan_cloud_config_v1';
   const SESSION_KEY = 'neon_plan_cloud_session_v1';
+  const TRASH_DAYS = 14;
   let config = { url: '', anonKey: '' };
   let session = null;
   let ready = false;
@@ -2064,6 +2231,7 @@ select option{background:#141d33}
   const email = () => (user() && user().email) || '';
   function emit() { try { global.dispatchEvent(new Event('cloudchange')); } catch (e) { /* ignore */ } }
   function endpoint(path) { return config.url.replace(/\/+$/, '') + path; }
+  function userId() { return user() ? encodeURIComponent(user().id) : ''; }
 
   function loadConfig() {
     try {
@@ -2155,7 +2323,7 @@ select option{background:#141d33}
     loadConfig();
     loadSession();
     if (configured() && session && session.expires_at && session.expires_at < Date.now() + 60000) {
-      try { await refresh(); } catch (e) { /* refresh 已处理 */ }
+      try { await refresh(); } catch (e) { /* ignore */ }
     }
     ready = true;
     if (global.Game && typeof global.Game.setSaveHook === 'function') {
@@ -2168,9 +2336,7 @@ select option{background:#141d33}
   function configure(url, key) {
     const nextUrl = trim(url).replace(/\/+$/, '');
     const nextKey = trim(key);
-    if (!/^https:\/\/.+/i.test(nextUrl)) {
-      return { ok: false, msg: '请填写 https:// 开头的 Supabase Project URL' };
-    }
+    if (!/^https:\/\/.+/i.test(nextUrl)) return { ok: false, msg: '请填写 https:// 开头的 Supabase Project URL' };
     if (nextKey.length < 20) return { ok: false, msg: '请填写 Supabase anon public key' };
     const changed = nextUrl !== config.url || nextKey !== config.anonKey;
     config = { url: nextUrl, anonKey: nextKey };
@@ -2192,15 +2358,7 @@ select option{background:#141d33}
   }
 
   function status() {
-    return {
-      configured: configured(),
-      logged: !!session,
-      email: email(),
-      lastSync,
-      lastError,
-      ready,
-      url: config.url
-    };
+    return { configured: configured(), logged: !!session, email: email(), lastSync, lastError, ready, url: config.url };
   }
 
   async function signup(emailAddress, password) {
@@ -2213,10 +2371,8 @@ select option{background:#141d33}
         applyAuth(data);
         return { ok: true, msg: '注册并登录成功' };
       }
-      return { ok: true, msg: '注册成功。若 Supabase 开启了邮箱确认，请查收邮件后再登录。' };
-    } catch (e) {
-      return { ok: false, msg: e.message || '注册失败' };
-    }
+      return { ok: true, msg: '注册成功。若开了邮箱确认，请查收邮件后再登录。' };
+    } catch (e) { return { ok: false, msg: e.message || '注册失败' }; }
   }
 
   async function login(emailAddress, password) {
@@ -2228,9 +2384,7 @@ select option{background:#141d33}
       if (!applyAuth(data)) return { ok: false, msg: '登录响应缺少会话' };
       lastError = '';
       return { ok: true, msg: '登录成功' };
-    } catch (e) {
-      return { ok: false, msg: e.message || '登录失败' };
-    }
+    } catch (e) { return { ok: false, msg: e.message || '登录失败' }; }
   }
 
   async function logout() {
@@ -2239,43 +2393,34 @@ select option{background:#141d33}
     return { ok: true, msg: '已退出云账号' };
   }
 
-  async function deleteCloud() {
-    if (!session || !user()) return { ok: false, msg: '请先登录云账号' };
-    try {
-      const uid = encodeURIComponent(user().id);
-      await request('/rest/v1/saves?user_id=eq.' + uid, { method: 'DELETE' });
-      lastSync = '';
-      lastError = '';
-      emit();
-      return { ok: true, msg: '云端存档已删除（本地存档仍然保留）' };
-    } catch (e) {
-      lastError = e.message || '删除云端存档失败';
-      emit();
-      return { ok: false, msg: lastError };
-    }
+  function makeRow(p, envelope, now) {
+    return {
+      user_id: user().id,
+      player_id: p.playerId,
+      player_name: p.name,
+      data: envelope,
+      updated_at: now,
+      deleted_at: p.deletedAt || null
+    };
   }
 
-  async function fetchSave() {
-    if (!session || !user()) throw new Error('请先登录云账号');
-    const uid = encodeURIComponent(user().id);
-    const rows = await request('/rest/v1/saves?user_id=eq.' + uid + '&select=data,updated_at');
-    return Array.isArray(rows) && rows.length ? rows[0] : null;
-  }
-
-  async function upload(silent) {
+  async function uploadPlayer(p) {
     if (!session || !user()) return { ok: false, msg: '请先登录云账号' };
+    if (!p || !p.playerId) return { ok: false, msg: '玩家不存在' };
+    if (!global.Game.hasPlayerPassword(p)) return { ok: false, msg: '该玩家还没有设置密码，不能加密上传' };
     try {
-      const payload = JSON.parse(global.Game.exportJSON());
+      const envelope = await global.Game.encryptPlayerData(p);
       const now = new Date().toISOString();
-      await request('/rest/v1/saves', {
+      await request('/rest/v1/player_saves', {
         method: 'POST',
         headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
-        body: JSON.stringify({ user_id: user().id, data: payload, updated_at: now })
+        body: JSON.stringify(makeRow(p, envelope, now))
       });
       lastSync = now;
       lastError = '';
+      p.cloudUpdatedAt = now;
       emit();
-      return { ok: true, msg: silent ? '已自动上传' : '已上传云存档' };
+      return { ok: true, msg: '已加密上传当前玩家' };
     } catch (e) {
       lastError = e.message || '上传失败';
       emit();
@@ -2283,67 +2428,176 @@ select option{background:#141d33}
     }
   }
 
-  async function download(silent) {
-    if (!session || !user()) return { ok: false, msg: '请先登录云账号' };
+  async function uploadCurrent() {
+    return uploadPlayer(global.Game.db.current);
+  }
+
+  async function listPlayers() {
+    if (!session) return { ok: false, msg: '请先登录云账号', rows: [] };
     try {
-      const row = await fetchSave();
-      if (!row) return { ok: false, msg: '云端还没有存档' };
-      const payload = typeof row.data === 'string' ? JSON.parse(row.data) : row.data;
+      await purgeExpired();
+      const rows = await request('/rest/v1/player_saves?select=player_id,player_name,updated_at,deleted_at&order=updated_at.desc');
+      return { ok: true, rows: Array.isArray(rows) ? rows : [] };
+    } catch (e) {
+      lastError = e.message || '读取云端玩家失败';
+      emit();
+      return { ok: false, msg: lastError, rows: [] };
+    }
+  }
+
+  async function pullPlayer(playerId, password) {
+    if (!session) return { ok: false, msg: '请先登录云账号' };
+    try {
+      const id = encodeURIComponent(playerId);
+      const rows = await request('/rest/v1/player_saves?player_id=eq.' + id + '&select=player_id,player_name,data,updated_at,deleted_at');
+      const row = Array.isArray(rows) && rows[0];
+      if (!row) return { ok: false, msg: '云端没有这个玩家' };
+      const envelope = typeof row.data === 'string' ? JSON.parse(row.data) : row.data;
+      const p = await global.Game.decryptPlayerData(envelope, password);
+      p.deletedAt = row.deleted_at || '';
+      p.cloudUpdatedAt = row.updated_at || '';
       suspended = true;
-      try {
-        global.Game.importJSON(JSON.stringify(payload));
-      } finally {
-        suspended = false;
+      try { global.Game.upsertCloudPlayer(p); } finally { suspended = false; }
+      if (global.Game.db.current && global.Game.db.current.playerId === p.playerId) {
+        global.Game.db.current = p;
+        global.Game.save();
       }
       lastSync = row.updated_at || new Date().toISOString();
       lastError = '';
       emit();
-      return { ok: true, msg: silent ? '已拉取云存档' : '已从云端拉取存档' };
+      return { ok: true, msg: '已拉取并解密玩家「' + p.name + '」', player: p };
     } catch (e) {
-      suspended = false;
       lastError = e.message || '拉取失败';
       emit();
       return { ok: false, msg: lastError };
     }
   }
 
-  async function syncOnLogin() {
-    if (!session) return { ok: false, msg: '请先登录云账号' };
+  async function syncLocalPlayer(p) {
+    if (!session || !p || !p.playerId || !global.Game.hasPlayerPassword(p)) {
+      return { ok: false, msg: '玩家没有密码，跳过自动同步', skipped: true };
+    }
+    if (p.deletedAt) return { ok: true, skipped: true };
     try {
-      const row = await fetchSave();
-      const localCount = (global.Game.db.players || []).length;
-      if (!localCount) {
-        if (row) return download(true);
-        return { ok: true, msg: '云账号已登录，云端暂无存档' };
-      }
-      if (!row) return upload(true);
-      const localTs = Date.parse(global.Game.db.updatedAt || 0) || 0;
+      const id = encodeURIComponent(p.playerId);
+      const rows = await request('/rest/v1/player_saves?player_id=eq.' + id + '&select=player_id,data,updated_at,deleted_at');
+      const row = Array.isArray(rows) && rows[0];
+      if (!row) return uploadPlayer(p);
+      if (row.deleted_at) return { ok: true, skipped: true, deleted: true };
       const cloudTs = Date.parse(row.updated_at || 0) || 0;
-      if (cloudTs > localTs) return download(true);
-      return upload(true);
+      const localTs = Date.parse(p.updatedAt || 0) || 0;
+      const lastTs = Date.parse(p.cloudUpdatedAt || 0) || 0;
+      if (cloudTs > localTs + 2000 && cloudTs > lastTs + 2000) {
+        const envelope = typeof row.data === 'string' ? JSON.parse(row.data) : row.data;
+        const pulled = await global.Game.decryptPlayerDataWithKey(envelope, p.passwordHash);
+        pulled.deletedAt = '';
+        pulled.updatedAt = row.updated_at || new Date().toISOString();
+        pulled.cloudUpdatedAt = row.updated_at || '';
+        suspended = true;
+        try { global.Game.upsertCloudPlayer(pulled); } finally { suspended = false; }
+        if (global.Game.db.current && global.Game.db.current.playerId === pulled.playerId) {
+          global.Game.db.current = pulled;
+          global.Game.save();
+        }
+        lastSync = row.updated_at || new Date().toISOString();
+        lastError = '';
+        emit();
+        return { ok: true, pulled: true, player: pulled, msg: '已自动拉取「' + pulled.name + '」' };
+      }
+      if (localTs > cloudTs + 2000 && localTs > lastTs + 2000) {
+        return uploadPlayer(p);
+      }
+      return { ok: true, skipped: true };
     } catch (e) {
-      lastError = e.message || '同步失败';
+      lastError = e.message || '自动同步失败';
       emit();
       return { ok: false, msg: lastError };
     }
   }
 
+  async function autoSyncAll() {
+    if (!session) return { ok: false, msg: '请先登录云账号', pulled: 0, uploaded: 0 };
+    const list = (global.Game.db.players || []).filter(p => global.Game.hasPlayerPassword(p) && !p.deletedAt);
+    let pulled = 0, uploaded = 0, skipped = 0, failed = 0;
+    for (const p of list) {
+      const r = await syncLocalPlayer(p);
+      if (r.pulled) pulled++;
+      else if (r.ok && !r.skipped) uploaded++;
+      else if (r.skipped) skipped++;
+      else failed++;
+    }
+    return { ok: failed === 0, pulled, uploaded, skipped, failed, msg: `自动同步完成：拉取 ${pulled}，上传 ${uploaded}，跳过 ${skipped}${failed ? '，失败 ' + failed : ''}` };
+  }
+
+  async function syncCurrent() {
+    if (!session || !global.Game.db.current) return { ok: false, msg: '当前没有玩家' };
+    return syncLocalPlayer(global.Game.db.current);
+  }
+
+  async function markDeleted(playerId, deleted) {
+    if (!session) return { ok: false, msg: '请先登录云账号' };
+    try {
+      const id = encodeURIComponent(playerId);
+      await request('/rest/v1/player_saves?player_id=eq.' + id + '&user_id=eq.' + userId(), {
+        method: 'PATCH',
+        headers: { Prefer: 'return=minimal' },
+        body: JSON.stringify({ deleted_at: deleted ? new Date().toISOString() : null })
+      });
+      emit();
+      return { ok: true, msg: deleted ? '云端已移入最近删除' : '云端已恢复' };
+    } catch (e) {
+      lastError = e.message || '更新云端失败';
+      emit();
+      return { ok: false, msg: lastError };
+    }
+  }
+
+  async function purgeRow(playerId) {
+    if (!session) return { ok: false, msg: '请先登录云账号' };
+    try {
+      const id = encodeURIComponent(playerId);
+      await request('/rest/v1/player_saves?player_id=eq.' + id + '&user_id=eq.' + userId(), { method: 'DELETE' });
+      emit();
+      return { ok: true, msg: '云端行已彻底删除' };
+    } catch (e) {
+      lastError = e.message || '删除云端行失败';
+      emit();
+      return { ok: false, msg: lastError };
+    }
+  }
+
+  async function purgeExpired() {
+    if (!session) return { ok: false, msg: '请先登录云账号' };
+    try {
+      const cutoff = new Date(Date.now() - TRASH_DAYS * 86400000).toISOString();
+      await request('/rest/v1/player_saves?deleted_at=lt.' + encodeURIComponent(cutoff) + '&user_id=eq.' + userId(), { method: 'DELETE' });
+      return { ok: true };
+    } catch (e) { return { ok: false, msg: e.message }; }
+  }
+
+  async function syncOnLogin() {
+    if (!session) return { ok: false, msg: '请先登录云账号' };
+    const r = await purgeExpired();
+    return { ok: true, msg: r.ok ? '云端玩家列表已就绪' : ('云账号已登录，但清理过期删除失败：' + r.msg) };
+  }
+
   function schedulePush() {
     if (!configured() || !session || suspended) return;
+    if (!global.Game || !global.Game.db || !global.Game.db.current) return;
     if (pushTimer) clearTimeout(pushTimer);
     pushTimer = setTimeout(function () {
       pushTimer = null;
-      upload(true);
+      uploadCurrent();
     }, 1200);
   }
 
   global.Cloud = {
     init, configure, clearConfig, configured, status, user, email,
-    signup, login, logout, upload, download, syncOnLogin, schedulePush,
-    fetchSave, refresh, deleteCloud
+    signup, login, logout, uploadPlayer, uploadCurrent, listPlayers, pullPlayer,
+    syncLocalPlayer, autoSyncAll, syncCurrent,
+    markDeleted, purgeRow, purgeExpired, syncOnLogin, schedulePush, refresh
   };
 
-  // 先同步读取配置和本地会话，UI 首屏即可显示状态；过期 token 会异步刷新
   init();
 })(window);
 
@@ -2479,26 +2733,27 @@ select option{background:#141d33}
 
   function cloudSettingsHTML() {
     const s = window.Cloud ? Cloud.status() : { configured: false, logged: false };
+    const p = window.G ? G.db.current : null;
     if (!s.configured) {
-      return `<p class="small muted">云账号未配置。配置 Supabase 后，登录同一个账号即可在任何设备读取同一份存档；更新 index.html 不会清除云端数据。</p>
+      return `<p class="small muted">云账号未配置。配置 Supabase 后，每个玩家会独立加密上传；换设备登录云账号后，选择玩家并输入该玩家密码即可恢复。</p>
         <button class="btn" data-act="cloudModal">☁ 配置云同步</button>`;
     }
     if (!s.logged) {
-      return `<p class="small muted">已配置 Supabase，但还没有登录。登录后会自动比较本地与云端存档，较新的版本会同步。</p>
+      return `<p class="small muted">已配置 Supabase，但还没有登录。登录后可以上传当前玩家，或从云端拉取某个玩家。</p>
         <button class="btn" data-act="cloudModal">☁ 登录 / 注册</button>`;
     }
     return `<p class="small muted">${esc(cloudStateText())}${s.lastError ? ' · <span style="color:#ff9b9b">' + esc(s.lastError) + '</span>' : ''}</p>
       <div class="row">
-        <button class="btn sm ghost" data-act="cloudUpload">⬆ 立即上传</button>
-        <button class="btn sm ghost" data-act="cloudDownload">⬇ 从云端拉取</button>
+        <button class="btn sm" data-act="cloudUpload" ${p ? '' : 'disabled'}>⬆ 上传当前玩家</button>
+        <button class="btn sm ghost" data-act="cloudSyncAll">🔄 自动同步</button>
+        <button class="btn sm ghost" data-act="cloudModal">☁ 管理云端玩家</button>
         <button class="btn sm ghost" data-act="cloudEditConfig">⚙ 配置</button>
-        <button class="btn sm danger" data-act="cloudDelete">删除云端存档</button>
         <button class="btn sm danger" data-act="cloudLogout">退出云账号</button>
       </div>
-      <p class="tiny muted" style="margin-top:8px">自动保存会在本地改动后约 1 秒上传。云端较新会覆盖本地，反之上传本地；重要节点建议先导出备份。</p>`;
+      <p class="tiny muted" style="margin-top:8px">当前玩家保存后约 1 秒自动加密上传；登录云账号或进入玩家时会自动比较，云端较新会自动拉取。新设备第一次仍需选择玩家并输入该玩家密码。${p && !G.hasPlayerPassword(p) ? '<br><b style="color:#ffb86b">当前玩家还没有设置密码，先设置后才能上传。</b>' : ''}</p>`;
   }
 
-  function cloudModal(showConfig) {
+  async function cloudModal(showConfig) {
     if (!window.Cloud) { toast('云模块未加载', 'bad'); return; }
     const s = Cloud.status();
     const configBlock = `
@@ -2509,33 +2764,52 @@ select option{background:#141d33}
       <p class="tiny muted">anon key 是公开的前端 key，不要填 service_role key。数据由 Supabase RLS 保护。</p>
       <div class="row">
         <button class="btn" data-act="cloudSaveConfig">保存配置</button>
-        ${s.configured ? '<button class="btn ghost" data-act="cloudModal">返回登录</button>' : ''}
+        ${s.configured ? '<button class="btn ghost" data-act="cloudModal">返回</button>' : ''}
         <button class="btn ghost" data-act="closeModal">取消</button>
       </div>`;
-    const sql = `create table if not exists public.saves (
-  user_id uuid primary key references auth.users(id) on delete cascade,
+    const sql = `create table if not exists public.player_saves (
+  user_id uuid not null references auth.users(id) on delete cascade,
+  player_id text not null,
+  player_name text not null,
   data jsonb not null,
-  updated_at timestamptz not null default now()
+  updated_at timestamptz not null default now(),
+  deleted_at timestamptz,
+  primary key (user_id, player_id)
 );
-alter table public.saves enable row level security;
-create policy "read own save" on public.saves
+alter table public.player_saves enable row level security;
+drop policy if exists "read own player saves" on public.player_saves;
+drop policy if exists "insert own player saves" on public.player_saves;
+drop policy if exists "update own player saves" on public.player_saves;
+drop policy if exists "delete own player saves" on public.player_saves;
+create policy "read own player saves" on public.player_saves
   for select using (auth.uid() = user_id);
-create policy "insert own save" on public.saves
+create policy "insert own player saves" on public.player_saves
   for insert with check (auth.uid() = user_id);
-create policy "update own save" on public.saves
+create policy "update own player saves" on public.player_saves
   for update using (auth.uid() = user_id)
-  with check (auth.uid() = user_id);`;
+  with check (auth.uid() = user_id);
+create policy "delete own player saves" on public.player_saves
+  for delete using (auth.uid() = user_id);
+grant select, insert, update, delete on public.player_saves to authenticated;
+create or replace function public.set_player_saves_updated_at()
+returns trigger language plpgsql as $$
+begin new.updated_at = now(); return new; end;
+$$;
+drop trigger if exists player_saves_set_updated_at on public.player_saves;
+create trigger player_saves_set_updated_at
+before insert or update on public.player_saves
+for each row execute function public.set_player_saves_updated_at();`;
     let body = '';
     if (showConfig || !s.configured) {
       body = `<p class="small muted">在 Supabase 创建项目后，运行下面的 SQL，再把 Project URL 和 anon public key 填进来。</p>
         ${configBlock}
-        <details style="margin-top:12px"><summary><b>Supabase 建表 SQL</b></summary><pre class="cloud-sql">${esc(sql)}</pre></details>
+        <details style="margin-top:12px"><summary><b>Supabase 建表 SQL（player_saves）</b></summary><pre class="cloud-sql">${esc(sql)}</pre></details>
         <p class="tiny muted">Supabase → Authentication → Providers → Email 需要开启；测试阶段可关闭 Confirm email。</p>`;
     } else if (!s.logged) {
-      body = `<p class="small muted">${esc(cloudStateText())}。登录或注册后，会以较新的存档为准同步。</p>
-        <label class="f">邮箱</label>
+      body = `<p class="small muted">${esc(cloudStateText())}。登录或注册后，选择云端玩家并输入该玩家密码来拉取。</p>
+        <label class="f">云账号邮箱</label>
         <input id="cloudEmail" type="email" placeholder="you@example.com" autocomplete="username">
-        <label class="f">密码</label>
+        <label class="f">云账号密码</label>
         <input id="cloudPwd" type="password" placeholder="至少 8 位（登录旧账号可 6 位）" autocomplete="current-password">
         <div class="row">
           <button class="btn" data-act="cloudLogin">登录</button>
@@ -2543,22 +2817,81 @@ create policy "update own save" on public.saves
           <button class="btn ghost" data-act="cloudEditConfig">配置</button>
           <button class="btn ghost" data-act="closeModal">取消</button>
         </div>
-        <p class="tiny muted">若注册后提示查收邮件，请先在 Supabase 关闭邮箱确认，或完成邮件确认再登录。</p>`;
+        <p class="tiny muted">云账号密码和玩家密码是两套：云账号只负责登录，玩家密码负责解密该玩家的云端存档。</p>`;
     } else {
-      body = `<p class="small muted">${esc(cloudStateText())}</p>
-        ${s.lastError ? `<p class="small" style="color:#ff9b9b">${esc(s.lastError)}</p>` : ''}
-        <div class="row">
-          <button class="btn" data-act="cloudUpload">⬆ 上传本地</button>
-          <button class="btn ghost" data-act="cloudDownload">⬇ 拉取云端</button>
-          <button class="btn ghost" data-act="cloudEditConfig">配置</button>
-          <button class="btn danger" data-act="cloudDelete">删除云端</button>
-          <button class="btn danger" data-act="cloudLogout">退出云账号</button>
-          <button class="btn ghost" data-act="closeModal">关闭</button>
+      openModal(`<h3>☁ 云端玩家</h3><div class="m-sub">正在读取云端列表…</div>`);
+      const r = await Cloud.listPlayers();
+      const rows = r.rows || [];
+      const active = rows.filter(x => !x.deleted_at);
+      const deleted = rows.filter(x => x.deleted_at);
+      const fmt = iso => iso ? new Date(iso).toLocaleString() : '—';
+      const activeHtml = active.length ? active.map(x => `<div class="row between" style="padding:9px 0;border-bottom:1px solid var(--line);gap:8px">
+        <div style="min-width:0"><b>${esc(x.player_name || '未命名')}</b><div class="tiny muted">更新 ${fmt(x.updated_at)}</div></div>
+        <div class="row" style="gap:5px;flex-shrink:0">
+          <button class="btn sm" data-act="cloudPullPrompt" data-arg="${esc(x.player_id)}" data-arg2="${esc(x.player_name || '')}">拉取</button>
+          <button class="btn sm danger" data-act="cloudMarkDeleted" data-arg="${esc(x.player_id)}">删除</button>
         </div>
-        <p class="tiny muted">一个云账号同步整个本地存档（所有本地玩家）。换设备登录同一个邮箱即可继续。</p>`;
+      </div>`).join('') : '<div class="empty">云端还没有玩家。先登录本地玩家，再点「上传当前玩家」。</div>';
+      const deletedHtml = deleted.length ? deleted.map(x => `<div class="row between" style="padding:9px 0;border-bottom:1px solid var(--line);gap:8px">
+        <div style="min-width:0"><b>${esc(x.player_name || '未命名')}</b><div class="tiny muted">删除于 ${fmt(x.deleted_at)} · 14 天内可恢复</div></div>
+        <div class="row" style="gap:5px;flex-shrink:0">
+          <button class="btn sm ghost" data-act="cloudRestoreRow" data-arg="${esc(x.player_id)}">恢复</button>
+          <button class="btn sm danger" data-act="cloudPurgeRow" data-arg="${esc(x.player_id)}">彻底删除</button>
+        </div>
+      </div>`).join('') : '';
+      const p = G.db.current;
+      const errText = r.ok ? s.lastError : (r.msg || s.lastError);
+      body = `<p class="small muted">${esc(cloudStateText())}</p>
+        ${errText ? `<p class="small" style="color:#ff9b9b">${esc(errText)}</p>` : ''}
+        <div class="row">
+          <button class="btn" data-act="cloudUpload" ${p ? '' : 'disabled'}>⬆ 上传当前玩家${p ? '「' + esc(p.name) + '」' : ''}</button>
+          <button class="btn ghost" data-act="cloudSyncAll">🔄 自动同步</button>
+          <button class="btn ghost" data-act="cloudRefresh">刷新</button>
+          <button class="btn ghost" data-act="cloudEditConfig">配置</button>
+          <button class="btn danger" data-act="cloudLogout">退出云账号</button>
+        </div>
+        <div class="hr"></div>
+        <div class="card-h"><h2>云端玩家</h2><span class="hint">${active.length} 个</span></div>
+        ${activeHtml}
+        ${deletedHtml ? `<div class="hr"></div><div class="card-h"><h2>最近删除</h2><span class="hint">14 天内</span></div>${deletedHtml}` : ''}
+        <p class="tiny muted" style="margin-top:10px">每个玩家独立一行、独立密码、加密上传。登录/进入玩家会自动比较并拉取较新的版本；拉取只合并该玩家，不会清空其他本地玩家。忘记玩家密码则无法解密该行。</p>`;
     }
     openModal(`<h3>☁ 云账号</h3><div class="m-body">${body}</div>
       <div class="m-actions"><button class="btn ghost" data-act="closeModal">关闭</button></div>`);
+  }
+
+  function enterPlayer(p) {
+    if (!p) return;
+    G.db.current = p;
+    G.syncDaily(p);
+    p.settings.intro = p.settings.intro || false;
+    G.save();
+    App.view = 'tasks';
+    App.admin = false;
+    render();
+    if (!p.settings.intro) { p.settings.intro = true; G.save(); introModal(p); }
+    if (window.Cloud && Cloud.status().logged && Cloud.syncCurrent) {
+      setTimeout(() => {
+        Cloud.syncCurrent().then(r => {
+          if (r && r.pulled) { toast('已自动拉取云端最新存档', 'ok'); App.render(); }
+        }).catch(() => {});
+      }, 500);
+    }
+  }
+
+  function playerAuthModal(p) {
+    if (!p) return;
+    const has = G.hasPlayerPassword(p);
+    openModal(`<h3>🔐 ${esc(p.name)}</h3>
+      <div class="m-sub">${has ? '输入玩家密码后进入。密码同时用于解密云端存档。' : '这个玩家还没有密码。先设置一个至少 8 位的密码，之后每次进入都要输入。'}</div>
+      <label class="f">${has ? '玩家密码' : '设置密码'}</label>
+      <input id="playerPwd" type="password" placeholder="至少 8 位" autocomplete="${has ? 'current-password' : 'new-password'}">
+      ${has ? '' : `<label class="f">再输一次</label><input id="playerPwd2" type="password" placeholder="再输一次" autocomplete="new-password">`}
+      <p class="tiny muted">密码不会上传服务器；忘记密码将无法解密云端存档。</p>
+      <div class="m-actions">
+        <button class="btn ghost" data-act="closeModal">取消</button>
+        <button class="btn" data-act="${has ? 'playerUnlock' : 'playerSetPassword'}" data-arg="${esc(p.playerId)}">${has ? '进入' : '设置并进入'}</button>
+      </div>`);
   }
 
   function viewLogin() {
@@ -2569,7 +2902,7 @@ create policy "update own save" on public.saves
         const st = G.streakOf(p);
         return `<button class="player-row" data-act="login" data-arg="${esc(p.name)}">
           <div class="av">${esc(p.name.slice(0, 1))}</div>
-          <div class="meta"><b>${esc(p.name)}</b>
+          <div class="meta"><b>${esc(p.name)} ${G.hasPlayerPassword(p) ? '🔐' : '<span style="color:#ffb86b">未设密码</span>'}</b>
             <span>${p.testAccount ? `测试账号 · 无限金币 · Lv${p.level}` : `${p.mode === 'pure' ? '纯真模式' : '经典模式'} · Lv${p.level} · 🔥${st} 天 · ${p.mode === 'pure' ? '足迹 ' + p.totals.days : '💰' + nf(p.gold)}`}</span>
           </div>
           <span class="badge ${p.testAccount ? 'acc' : p.mode === 'pure' ? 'acc' : 'gold'}">${p.testAccount ? '测试' : p.mode === 'pure' ? '纯真' : '经典'}</span>
@@ -2578,11 +2911,26 @@ create policy "update own save" on public.saves
     } else {
       list = `<div class="empty">还没有玩家，创建一个开始第一天的打卡吧。</div>`;
     }
+    const trash = G.trashPlayers();
+    const trashHTML = trash.length ? `<div class="divider">最近删除 · 14 天内可恢复</div>
+      <div class="player-list">${trash.map(p => {
+        const t = Date.parse(p.deletedAt || 0) || Date.now();
+        const left = Math.max(1, Math.ceil((t + G.TRASH_DAYS * 86400000 - Date.now()) / 86400000));
+        return `<div class="player-row" style="cursor:default">
+          <div class="av">${esc(p.name.slice(0, 1))}</div>
+          <div class="meta"><b>${esc(p.name)}</b><span>剩余 ${left} 天 · 删除于 ${new Date(t).toLocaleDateString()}</span></div>
+          <div class="row" style="gap:5px">
+            <button class="btn sm ghost" data-act="restoreTrash" data-arg="${esc(p.name)}">恢复</button>
+            <button class="btn sm danger" data-act="purgeTrash" data-arg="${esc(p.name)}">彻底删除</button>
+          </div>
+        </div>`;
+      }).join('')}</div>` : '';
     return `<div class="login-wrap"><div class="card login-card">
       <div class="logo">霓</div>
       <h1>霓典计划</h1>
       <p>一台把「今天做了什么」变成可见成长的打卡机。<br>经典模式有角色与组合，纯真模式只有你和记录。</p>
       <div class="player-list">${list}</div>
+      ${trashHTML}
       <div class="row" style="justify-content:center">
         <button class="btn" data-act="showCreate">🆕 新建玩家</button>
         <button class="btn ghost" data-act="cloudModal">☁ 云账号</button>
@@ -2597,6 +2945,9 @@ create policy "update own save" on public.saves
       <p>经典模式有角色、商店与组合；纯真模式没有角色，只有记录与证书。</p>
       <label class="f">名字</label>
       <input id="newName" maxlength="12" placeholder="例如：小霓" autocomplete="off">
+      <label class="f">玩家密码（至少 8 位，用于登录和云端加密）</label>
+      <input id="newPwd" type="password" placeholder="至少 8 位" autocomplete="new-password">
+      <input id="newPwd2" type="password" placeholder="再输一次" autocomplete="new-password">
       <label class="f">模式</label>
       <select id="newMode">
         <option value="normal">经典模式 · 角色 / 商店 / 组合</option>
@@ -3021,18 +3372,19 @@ create policy "update own save" on public.saves
   function researchHTML(p) {
     const can = G.canUseResearch(p);
     const w = G.charOf(p, '雯璪玥宫');
+    const hasWen = !!w;
     const per = w && w.level >= 4 ? 2 : 1;
     const cap = w && w.level >= 4 ? 5 : 3;
     return `<div class="card">
       <div class="card-h"><h2>🌌 理论星图 <span class="tag">${p.research.length}/${G.RESEARCH.length}</span></h2>
-        <span class="hint">灵感 ${p.ideas} · ${can ? '用灵感点亮节点' : '装备雯璪玥宫后可用'}</span></div>
+        <span class="hint">灵感 ${p.ideas} · ${can ? '用灵感点亮节点' : hasWen ? '装备雯璪玥宫后可用' : '解锁隐藏角色后可用'}</span></div>
       <div class="chip-row">${G.RESEARCH.map(n => {
       const owned = p.research.includes(n.id);
       const afford = p.ideas >= n.cost;
       return `<button class="chip ${owned ? 'on' : ''}" data-act="research" data-arg="${n.id}" ${owned || !can || !afford ? 'disabled' : ''}>
           ${owned ? '✦' : '✧'} ${n.name} <span class="tiny">${owned ? '已点亮' : n.cost + ' 灵感'}</span></button>`;
     }).join('')}</div>
-      ${can ? '' : `<button class="btn sm pink" data-act="equipWen" style="margin-top:10px">装备雯璪玥宫，开始产出灵感</button>`}
+      ${can || !hasWen ? '' : `<button class="btn sm pink" data-act="equipWen" style="margin-top:10px">装备雯璪玥宫，开始产出灵感</button>`}
       <p class="tiny muted" style="margin-top:10px">每完成一次知识打卡 +${per} 灵感（每日上限 ${cap}）。星图提供永久小加成，不改变连击规则。</p>
     </div>`;
   }
@@ -3368,11 +3720,9 @@ create policy "update own save" on public.saves
       <details><summary><b>欢欢</b></summary>
         <p class="small muted" style="margin-top:8px">1 级：经验 ×2，每天选 1 种节奏。<br>4 级：每日上限 +2、同类上限 +1、节奏位 2。<br>5 级：每日上限 +3、节奏三种全开、六类全勤 +1 积分。</p>
         <p class="tiny muted" style="margin-top:6px">获取：等级 25 + 累计 60 天六类全勤 + 30000 金；或等级 30 + 44000 金直购。</p></details>
-      ${G.has(p, '雯璪玥宫') ? `<details><summary><b>雯璪玥宫</b></summary>
-        <p class="small muted" style="margin-top:8px">1 级：拥有即开放角色 5 级上限；装备后知识打卡产出 1 点灵感（每日 3），可点亮理论星图。<br>4 级：装备位 +2；每次知识打卡额外 +1 灵感（每次共 2 点），每日上限 5。<br>5 级：每周一次「传道」，免费升 1 级；满级则 +200 金。</p></details>` : ''}
       <details><summary><b>扭蛋奖池（20 级开放）</b></summary><div style="margin-top:8px">${gachaPoolBody()}</div></details>
       <details><summary><b>隐藏角色</b></summary>
-        <p class="small muted" style="margin-top:8px">部分条件角色在图鉴中以「？？？」显示，但稀有度保持可见；达成线索后现身。同档角色按综合强度排序。</p></details>`;
+        <p class="small muted" style="margin-top:8px">部分条件角色在图鉴中以「？？？」显示，但稀有度保持可见；达成线索后现身。同档角色按综合强度排序。隐藏角色的完整规则在角色详情中查看，设置页不提前展示。</p></details>`;
     const updates = isPure ? `
       <ul class="small muted" style="padding-left:18px;line-height:1.9">
         <li>纯真模式独立：没有角色、商店、金币与加成，只有记录、连击、备注、证书与纯真成就。</li>
@@ -3397,11 +3747,13 @@ create policy "update own save" on public.saves
         <button class="btn ghost" data-act="exportData">⬇ 导出存档</button>
         <button class="btn ghost" data-act="importPick">⬆ 导入存档</button>
         ${p.testAccount ? '' : '<button class="btn ghost" data-act="renameOpen">✏️ 改名</button>'}
+        <button class="btn ghost" data-act="changePwd">🔑 修改密码</button>
+        <button class="btn danger" data-act="deleteAccount">删除账号</button>
         <button class="btn ghost" data-act="adminLogin">🔑 管理员</button>
         <button class="btn danger" data-act="resetPlayer">重置本玩家进度</button>
       </div>
       <input type="file" id="importFile" accept=".json" style="display:none">
-      <p class="tiny muted" style="margin-top:10px">存档保存在浏览器 localStorage。换设备前请先导出，或使用下方云账号同步。</p>
+      <p class="tiny muted" style="margin-top:10px">存档保存在浏览器 localStorage。换设备前请先导出，或使用下方云账号按玩家加密上传/拉取。</p>
     </div>
 
     <div class="card">
@@ -3458,6 +3810,7 @@ create policy "update own save" on public.saves
   /* ------------------------------------------------------------------ */
   function render() {
     const root = $('#app');
+    try { G.purgeExpiredTrash(); } catch (e) { /* ignore */ }
     const y = window.scrollY;
     const p = G.db.current;
     // 管理员面板不依赖是否已登录玩家
@@ -3622,20 +3975,68 @@ create policy "update own save" on public.saves
       case 'showCreate': App.showCreate = true; render(); return;
       case 'backLogin': App.showCreate = false; render(); return;
       case 'login': {
-        const q = G.getPlayer(a1); if (!q) return;
-        G.db.current = q; G.syncDaily(q); q.settings.intro = q.settings.intro || false;
-        G.save(); App.view = 'tasks'; App.admin = false;
-        render();
-        if (!q.settings.intro) { q.settings.intro = true; G.save(); introModal(q); }
+        const q = G.getPlayer(a1);
+        if (q) playerAuthModal(q);
+        return;
+      }
+      case 'playerUnlock': {
+        const q = G.playerById(a1);
+        if (!q) { toast('玩家不存在', 'bad'); return; }
+        const pwd = ($('#playerPwd') || {}).value || '';
+        const ok = await G.verifyPlayerPassword(q, pwd);
+        if (!ok) { toast('玩家密码错误', 'bad'); return; }
+        closeModal();
+        enterPlayer(q);
+        return;
+      }
+      case 'playerSetPassword': {
+        const q = G.playerById(a1);
+        if (!q) { toast('玩家不存在', 'bad'); return; }
+        const pwd = ($('#playerPwd') || {}).value || '';
+        const pwd2 = ($('#playerPwd2') || {}).value || '';
+        if (pwd.length < 8) { toast('密码至少 8 位', 'bad'); return; }
+        if (pwd !== pwd2) { toast('两次密码不一致', 'bad'); return; }
+        const r = await G.setPlayerPassword(q, pwd);
+        if (!r.ok) { toast(r.msg, 'bad'); return; }
+        G.save();
+        closeModal();
+        enterPlayer(q);
         return;
       }
       case 'createPlayer': {
         const name = ($('#newName') || {}).value || '';
         const mode = ($('#newMode') || {}).value || 'normal';
+        const pwd = ($('#newPwd') || {}).value || '';
+        const pwd2 = ($('#newPwd2') || {}).value || '';
+        if (pwd.length < 8) { toast('玩家密码至少 8 位', 'bad'); return; }
+        if (pwd !== pwd2) { toast('两次密码不一致', 'bad'); return; }
         const r = G.createPlayer(name, mode);
         if (!r.ok) { toast(r.msg, 'bad'); return; }
-        G.db.current = r.player; G.syncDaily(r.player); r.player.settings.intro = true;
-        G.save(); App.showCreate = false; App.view = 'tasks'; render(); introModal(r.player);
+        const s = await G.setPlayerPassword(r.player, pwd);
+        if (!s.ok) { toast(s.msg, 'bad'); return; }
+        r.player.settings.intro = true;
+        App.showCreate = false;
+        enterPlayer(r.player);
+        return;
+      }
+      case 'restoreTrash': {
+        const r = G.restorePlayer(a1);
+        toast(r.msg, r.ok ? 'ok' : 'bad');
+        if (r.ok && window.Cloud && Cloud.status().logged) {
+          try { await Cloud.markDeleted(r.player.playerId, false); } catch (e) { /* ignore */ }
+        }
+        render();
+        return;
+      }
+      case 'purgeTrash': {
+        if (!(await ask('彻底删除', `彻底删除 <b>${esc(a1)}</b>？云端对应存档也会删除，无法恢复。`, '彻底删除'))) return;
+        const t = G.db.trash.find(p => p.name === a1);
+        const r = G.purgeTrashPlayer(a1);
+        toast(r.msg, r.ok ? 'ok' : 'bad');
+        if (r.ok && t && window.Cloud && Cloud.status().logged) {
+          try { await Cloud.purgeRow(t.playerId); } catch (e) { /* ignore */ }
+        }
+        render();
         return;
       }
       case 'logout': {
@@ -3810,6 +4211,7 @@ create policy "update own save" on public.saves
       }
       case 'cloudModal': { cloudModal(false); return; }
       case 'cloudEditConfig': { cloudModal(true); return; }
+      case 'cloudRefresh': { cloudModal(false); return; }
       case 'cloudSaveConfig': {
         const r = Cloud.configure(($('#cloudUrl') || {}).value || '', ($('#cloudKey') || {}).value || '');
         toast(r.msg, r.ok ? 'ok' : 'bad');
@@ -3823,8 +4225,10 @@ create policy "update own save" on public.saves
         const r = await Cloud.login(email, pwd);
         if (!r.ok) { toast(r.msg, 'bad'); return; }
         const s = await Cloud.syncOnLogin();
-        toast(r.msg + ' · ' + s.msg, s.ok ? 'ok' : 'bad');
+        const a = await Cloud.autoSyncAll();
+        toast(r.msg + ' · ' + s.msg + (a.msg ? ' · ' + a.msg : ''), s.ok ? 'ok' : 'bad');
         closeModal(); App.render();
+        cloudModal(false);
         return;
       }
       case 'cloudSignup': {
@@ -3836,37 +4240,107 @@ create policy "update own save" on public.saves
         if (!r.ok) return;
         if (Cloud.status().logged) {
           const s = await Cloud.syncOnLogin();
-          toast(s.msg, s.ok ? 'ok' : 'bad');
-          closeModal(); App.render();
+          const a = await Cloud.autoSyncAll();
+          toast(s.msg + (a.msg ? ' · ' + a.msg : ''), s.ok ? 'ok' : 'bad');
+          closeModal(); App.render(); cloudModal(false);
         } else {
           closeModal();
         }
         return;
       }
       case 'cloudUpload': {
-        const r = await Cloud.upload();
+        const r = await Cloud.uploadCurrent();
         toast(r.msg, r.ok ? 'ok' : 'bad');
         if (r.ok) App.render();
         return;
       }
-      case 'cloudDownload': {
-        if (!(await ask('从云端拉取', '云端存档会覆盖本地当前存档。确定吗？建议先导出本地备份。', '拉取'))) return;
-        const r = await Cloud.download();
+      case 'cloudSyncAll': {
+        const r = await Cloud.autoSyncAll();
+        toast(r.msg, r.ok ? 'ok' : 'bad');
+        if (r.pulled) App.render();
+        cloudModal(false);
+        return;
+      }
+      case 'cloudPullPrompt': {
+        openModal(`<h3>🔐 拉取云端玩家</h3><div class="m-sub">云存档「${esc(a2 || '')}」已加密。输入该玩家的密码才能解密；密码错误无法恢复。</div>
+          <label class="f">玩家密码</label>
+          <input id="cloudPlayerPwd" type="password" placeholder="该玩家的密码" autocomplete="current-password">
+          <div class="m-actions"><button class="btn ghost" data-act="closeModal">取消</button><button class="btn" data-act="cloudPullDo" data-arg="${esc(a1)}">解密并拉取</button></div>`);
+        return;
+      }
+      case 'cloudPullDo': {
+        const pwd = ($('#cloudPlayerPwd') || {}).value || '';
+        if (!pwd) { toast('请输入玩家密码', 'bad'); return; }
+        const r = await Cloud.pullPlayer(a1, pwd);
         toast(r.msg, r.ok ? 'ok' : 'bad');
         if (r.ok) { closeModal(); App.render(); }
         return;
       }
-      case 'cloudDelete': {
-        if (!(await ask('删除云端存档', '只删除 Supabase 里的云端存档，本地存档仍保留。删除后其它设备将无法再拉取这份存档。确定吗？', '删除云端'))) return;
-        const r = await Cloud.deleteCloud();
+      case 'cloudMarkDeleted': {
+        if (!(await ask('移入最近删除', '云端这个玩家会保留 14 天，期间可恢复；14 天后自动删除。确定吗？', '移入最近删除'))) return;
+        const r = await Cloud.markDeleted(a1, true);
         toast(r.msg, r.ok ? 'ok' : 'bad');
-        if (r.ok) App.render();
+        if (r.ok) cloudModal(false);
+        return;
+      }
+      case 'cloudRestoreRow': {
+        const r = await Cloud.markDeleted(a1, false);
+        toast(r.msg, r.ok ? 'ok' : 'bad');
+        if (r.ok) cloudModal(false);
+        return;
+      }
+      case 'cloudPurgeRow': {
+        if (!(await ask('彻底删除云端玩家', '这会永久删除这个云端玩家的密文，无法恢复。确定吗？', '彻底删除'))) return;
+        const r = await Cloud.purgeRow(a1);
+        toast(r.msg, r.ok ? 'ok' : 'bad');
+        if (r.ok) cloudModal(false);
         return;
       }
       case 'cloudLogout': {
         await Cloud.logout();
         toast('已退出云账号', 'ok');
         closeModal(); App.render();
+        return;
+      }
+      case 'changePwd': {
+        needPlayer();
+        openModal(`<h3>🔑 修改玩家密码</h3><div class="m-sub">修改后，云端存档会用新密码重新加密上传；旧密码将无法解密新云端存档。</div>
+          <label class="f">新密码</label><input id="changePwd1" type="password" placeholder="至少 8 位" autocomplete="new-password">
+          <label class="f">再输一次</label><input id="changePwd2" type="password" placeholder="再输一次" autocomplete="new-password">
+          <div class="m-actions"><button class="btn ghost" data-act="closeModal">取消</button><button class="btn" data-act="changePwdDo">保存并上传</button></div>`);
+        return;
+      }
+      case 'changePwdDo': {
+        needPlayer();
+        const a = ($('#changePwd1') || {}).value || '';
+        const b = ($('#changePwd2') || {}).value || '';
+        if (a.length < 8) { toast('密码至少 8 位', 'bad'); return; }
+        if (a !== b) { toast('两次密码不一致', 'bad'); return; }
+        const r = await G.setPlayerPassword(p, a);
+        if (!r.ok) { toast(r.msg, 'bad'); return; }
+        G.save();
+        if (window.Cloud && Cloud.status().logged && Cloud.status().configured) {
+          const u = await Cloud.uploadCurrent();
+          toast(u.ok ? '密码已修改并上传云端' : '密码已修改，但云端上传失败：' + u.msg, u.ok ? 'ok' : 'bad');
+        } else {
+          toast('密码已修改', 'ok');
+        }
+        closeModal();
+        render();
+        return;
+      }
+      case 'deleteAccount': {
+        needPlayer();
+        if (!(await ask('删除账号', `将 <b>${esc(p.name)}</b> 移入最近删除，14 天内可恢复；14 天后本地和云端都会自动删除。确定吗？`, '删除账号'))) return;
+        const pid = p.playerId;
+        const r = G.deletePlayer(p.name);
+        if (r.ok && window.Cloud && Cloud.status().logged) {
+          try { await Cloud.markDeleted(pid, true); } catch (e) { /* 本地仍保留 trash */ }
+        }
+        toast(r.msg, r.ok ? 'ok' : 'bad');
+        G.db.current = null;
+        closeModal();
+        render();
         return;
       }
       case 'adminLogin': {
@@ -3901,22 +4375,35 @@ create policy "update own save" on public.saves
         const t = G.getPlayer(a1); if (t) { t.level = Math.min(G.MAX_LEVEL, t.level + 1); G.checkUnlocks(t); G.settleAch(t); G.save(); render(); toast(a1 + ' +1 级', 'ok'); } return;
       }
       case 'adminDelete': {
-        if (!(await ask('删除玩家', `确定删除 <b>${esc(a1)}</b> 及其全部数据？`, '删除'))) return;
-        G.deletePlayer(a1); G.save(); render(); return;
+        if (!(await ask('删除玩家', `确定删除 <b>${esc(a1)}</b>？会移入最近删除，14 天内可恢复。`, '删除'))) return;
+        const t = G.getPlayer(a1);
+        const pid = t ? t.playerId : '';
+        const r = G.deletePlayer(a1);
+        if (r.ok && pid && window.Cloud && Cloud.status().logged) {
+          try { await Cloud.markDeleted(pid, true); } catch (e) { /* ignore */ }
+        }
+        G.save(); render(); return;
       }
       case 'adminWipe': {
-        if (!(await ask('清空全部数据', '所有玩家的存档都会被删除，且不可恢复。确定吗？', '全部清空'))) return;
-        G.db.players = []; G.db.current = null; G.save(); App.admin = false; render(); return;
+        if (!(await ask('清空全部数据', '所有玩家的存档和最近删除都会被删除，且不可恢复。确定吗？', '全部清空'))) return;
+        G.db.players = []; G.db.trash = []; G.db.current = null; G.save(); App.admin = false; render(); return;
       }
       default: return;
     }
   }
 
   function resetProgress(p) {
+    const keep = {
+      playerId: p.playerId,
+      passwordSalt: p.passwordSalt,
+      passwordHash: p.passwordHash,
+      passwordIterations: p.passwordIterations,
+      deletedAt: ''
+    };
     const fresh = G.blankPlayer(p.name, p.mode);
     fresh.settings.intro = true;
     Object.keys(p).forEach(k => delete p[k]);
-    Object.assign(p, fresh);
+    Object.assign(p, fresh, keep);
   }
 
   function dexOnlyModal(name) {
